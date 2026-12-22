@@ -1,0 +1,13 @@
+[Unit]
+Description=Victor voice assistant
+After=graphical-session.target pipewire.service
+Wants=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/victor listen
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

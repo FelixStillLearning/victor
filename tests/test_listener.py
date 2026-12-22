@@ -67,8 +67,9 @@ def test_followup_reopens_mic_after_playback_and_times_out() -> None:
         finally:
             active = False
 
-    def playback(*args: object) -> None:
+    def playback(*args: object) -> bool:
         assert not active
+        return True
 
     router = Mock()
     with (
@@ -76,7 +77,7 @@ def test_followup_reopens_mic_after_playback_and_times_out() -> None:
         patch.object(commands, "microphone", side_effect=stream),
         patch.object(commands, "OpenWakeWordEngine") as wake,
         patch("openwakeword.vad.VAD"),
-        patch.object(commands, "FasterWhisperEngine"),
+        patch.object(commands, "transcribe", return_value="jam berapa"),
         patch.object(commands, "speak", side_effect=playback) as say,
         patch.object(commands, "record_utterance", side_effect=[bytes(2560), bytes(2560), b""]) as record,
         pytest.raises(KeyboardInterrupt),
@@ -86,3 +87,19 @@ def test_followup_reopens_mic_after_playback_and_times_out() -> None:
     assert [c.kwargs["wait"] for c in record.call_args_list] == [4, 6, 6]
     assert say.call_count == 2
     assert router.pending_confirmation is None
+
+
+def test_failed_transcription_never_becomes_a_command() -> None:
+    import subprocess
+
+    with patch("subprocess.run", side_effect=subprocess.CalledProcessError(1, "stt", output=b"error")):
+        assert commands.transcribe(bytes(2560)) == ""
+
+
+def test_failed_voice_output_cannot_open_confirmation_window() -> None:
+    tts = Mock()
+    tts.synthesize_to_file.return_value = False
+    assert not commands.speak("Shall I restart the workstation, sir?", tts)
+    tts.synthesize_to_file.return_value = True
+    with patch("subprocess.run", return_value=Mock(returncode=1)):
+        assert not commands.speak("Shall I restart the workstation, sir?", tts)

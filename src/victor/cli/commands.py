@@ -5,6 +5,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -29,7 +30,6 @@ from victor.core.watcher import SystemWatcher
 from victor.engines.llm.base import LLMEngine
 from victor.engines.llm.claude_cli import ClaudeCLIEngine
 from victor.engines.llm.ollama import OllamaEngine
-from victor.engines.stt.faster_whisper import FasterWhisperEngine
 from victor.engines.stt.recording import microphone, record_utterance
 from victor.engines.tts.audio_effects import calculate_envelope
 from victor.engines.tts.piper import PiperTTSEngine
@@ -85,10 +85,10 @@ def setup_runtime() -> Tuple[IntentRouter, PiperTTSEngine]:
     return router, tts
 
 
-def speak(text: str, tts: Optional[PiperTTSEngine] = None) -> None:
+def speak(text: str, tts: Optional[PiperTTSEngine] = None) -> bool:
     """Synthesize and vocalize a spoken sentence synchronously."""
     if not text.strip():
-        return
+        return False
     cfg = get_config()
     engine = tts
     if engine is None:
@@ -105,7 +105,8 @@ def speak(text: str, tts: Optional[PiperTTSEngine] = None) -> None:
                         notify_island(
                             cfg.island_component, "speak", text, ",".join(map(str, env)), duration_ms
                         )
-                subprocess.run(["pw-play", wav_path], check=False)
+                return subprocess.run(["pw-play", wav_path], check=False).returncode == 0
+        return False
 
 
 def speak_async(text: str) -> None:
@@ -217,6 +218,7 @@ def listener_signal() -> Iterator[threading.Event]:
     requested = threading.Event()
     with LISTEN_PID_FILE.open("a+") as pid_file:
         fcntl.flock(pid_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        previous_term = signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         previous = signal.signal(signal.SIGUSR1, lambda *_: requested.set())
         try:
             pid_file.truncate(0)
@@ -226,6 +228,7 @@ def listener_signal() -> Iterator[threading.Event]:
         finally:
             LISTEN_PID_FILE.unlink(missing_ok=True)
             signal.signal(signal.SIGUSR1, previous)
+            signal.signal(signal.SIGTERM, previous_term)
 
 
 def cmd_ask() -> None:
@@ -253,20 +256,34 @@ def cmd_watch() -> None:
         time.sleep(1)
 
 
+def transcribe(audio: bytes) -> str:
+    """Keep Whisper's native allocations out of the idle listener."""
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "victor.engines.stt"],
+            input=audio,
+            stdout=subprocess.PIPE,
+            timeout=30,
+            check=True,
+        )
+    except (subprocess.SubprocessError, OSError) as err:
+        print(f"Transcription failed: {err}", file=sys.stderr)
+        return ""
+    return result.stdout.decode().strip()
+
+
 def cmd_listen() -> None:
     """Start continuous wake-word and audio recognition loop."""
     import numpy as np
+    from openwakeword.vad import VAD
 
     cfg = get_config()
     router, tts = setup_runtime()
-
-    from openwakeword.vad import VAD
 
     wake_engine = OpenWakeWordEngine()
     if not wake_engine.initialize(cfg.get("engines.openwakeword", {})):
         raise SystemExit("Wake model unavailable. Run install.sh first.")
     vad = VAD()
-    stt_engine = FasterWhisperEngine()
     threshold = cfg.get("engines.openwakeword.threshold", 0.5)
     island = cfg.island_component
     followup = 0.0
@@ -300,14 +317,8 @@ def cmd_listen() -> None:
             wake_engine.reset()
             if audio:
                 notify_island(island, "think")
-                if stt_engine.model is None and not stt_engine.initialize(
-                    cfg.get("engines.faster_whisper", {})
-                ):
-                    raise SystemExit("Speech model unavailable. Run install.sh first.")
-                pcm = np.frombuffer(audio, dtype=np.int16).astype(np.float32) / 32768
-                transcription = stt_engine.transcribe(pcm)
-                if transcription:
-                    speak(router.route(transcription), tts)
+                transcription = transcribe(audio)
+                if transcription and speak(router.route(transcription), tts):
                     followup = cfg.get("conversation.followup_seconds", 6)
             if not followup:
                 router.pending_confirmation = None

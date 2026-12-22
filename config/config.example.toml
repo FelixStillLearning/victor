@@ -17,6 +17,7 @@ wakeword = "openwakeword"# Options: "openwakeword"
 
 [engines.faster_whisper]
 model_size = "small"
+language = "auto"
 device = "cpu"
 compute_type = "int8"
 threads = 8
@@ -58,7 +59,7 @@ enabled = [
 
 [plugins.hyprland]
 enable_dynamic_island = true
-dynamic_island_component = "jarvis-island"
+dynamic_island_component = "victor-island"
 
 [plugins.media]
 spotify_client_id = ""
@@ -68,8 +69,8 @@ spotify_client_secret = ""
 api_token = ""
 
 [plugins.notes.obsidian]
-vault_path = ""
-daily_notes_dir = "Daily Notes"
+vault_path = "~/FELIXRDEV"
+daily_notes_dir = "Daily"
 
 [plugins.phone.kdeconnect]
 device_name = ""
@@ -78,7 +79,7 @@ auto_ring_on_find = true
 [plugins.vision]
 backend = "atspi"
 fallback_screenshot = true
-screenshot_tool = "caelestia"
+screenshot_tool = "grim"
 
 [system_watch]
 check_interval_seconds = 5

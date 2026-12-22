@@ -58,7 +58,10 @@ def setup_runtime() -> Tuple[IntentRouter, PiperTTSEngine]:
         ClipboardPlugin(),
         HistoryPlugin(),
     ]
+    enabled_plugins = set(cfg.get("plugins.enabled", [p.name for p in plugins]))
     for p in plugins:
+        if p.name not in enabled_plugins:
+            continue
         p_cfg = cfg.get(f"plugins.{p.name}", {})
         reg.register(p, p_cfg)
 

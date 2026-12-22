@@ -36,7 +36,7 @@ class FasterWhisperEngine(STTEngine):
         try:
             segments, _ = self.model.transcribe(
                 audio_data,
-                language=language or "en",
+                language=None if language in (None, "auto") else language,
                 beam_size=1,
                 initial_prompt="Hey Victor. Buka aplikasi, catat, putar lagu.",
             )

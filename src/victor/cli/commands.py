@@ -27,6 +27,7 @@ from victor.engines.llm.base import LLMEngine
 from victor.engines.llm.claude_cli import ClaudeCLIEngine
 from victor.engines.llm.ollama import OllamaEngine
 from victor.engines.stt.faster_whisper import FasterWhisperEngine
+from victor.engines.stt.recording import speech_ended
 from victor.engines.tts.audio_effects import calculate_envelope
 from victor.engines.tts.piper import PiperTTSEngine
 from victor.engines.wakeword.openwakeword import OpenWakeWordEngine
@@ -241,6 +242,8 @@ def cmd_listen() -> None:
 
     ensure_state_dir()
     LISTEN_PID_FILE.write_text(str(os.getpid()))
+    requested = threading.Event()
+    signal.signal(signal.SIGUSR1, lambda *_: requested.set())
 
     # Run parec audio stream
     parec = subprocess.Popen(
@@ -261,26 +264,28 @@ def cmd_listen() -> None:
                 time.sleep(0.5)
                 continue
 
-            chunk_arr = np.frombuffer(raw_chunk, dtype=np.int16)
-            score = wake_engine.predict(chunk_arr)
-            if score >= cfg.get("engines.openwakeword.threshold", 0.5):
-                island_name = cfg.get("plugins.hyprland.dynamic_island_component", "jarvis-island")
-                notify_island(island_name, "hear")
+            if not requested.is_set():
+                chunk_arr = np.frombuffer(raw_chunk, dtype=np.int16)
+                if wake_engine.predict(chunk_arr) < cfg.get("engines.openwakeword.threshold", 0.5):
+                    continue
+            requested.clear()
+            island_name = cfg.get("plugins.hyprland.dynamic_island_component", "victor-island")
+            notify_island(island_name, "hear")
+            audio = speech_ended(
+                iter(lambda: parec.stdout.read(CHUNK_SIZE * 2) if parec.stdout else b"", b""),
+                silence_chunks=cfg.get("audio.silence_chunks", 12),
+            )
+            full_pcm = np.frombuffer(audio, dtype=np.int16).astype(np.float32) / 32768.0
+            notify_island(island_name, "think")
+            transcription = stt_engine.transcribe(full_pcm)
 
-                # Collect speech segment (2.5 seconds)
-                audio_frames = [raw_chunk]
-                for _ in range(30):
-                    audio_frames.append(parec.stdout.read(CHUNK_SIZE * 2) if parec.stdout else b"")
-
-                full_pcm = np.frombuffer(b"".join(audio_frames), dtype=np.int16).astype(np.float32) / 32768.0
-                notify_island(island_name, "think")
-                transcription = stt_engine.transcribe(full_pcm)
-
-                if transcription:
-                    response = router.route(transcription)
-                    speak(response, tts)
-                else:
-                    notify_island(island_name, "idle")
+            if transcription:
+                response = router.route(transcription)
+                speak(response, tts)
+                while parec.stdout and parec.stdout.read(CHUNK_SIZE * 2):
+                    pass
+            else:
+                notify_island(island_name, "idle")
     finally:
         parec.kill()
         LISTEN_PID_FILE.unlink(missing_ok=True)

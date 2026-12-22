@@ -238,7 +238,8 @@ def cmd_listen() -> None:
     wake_engine.initialize(cfg.get("engines.openwakeword", {}))
 
     stt_engine = FasterWhisperEngine()
-    stt_engine.initialize(cfg.get("engines.faster_whisper", {}))
+    stt_ready = False
+    followup_until = 0.0
 
     ensure_state_dir()
     LISTEN_PID_FILE.write_text(str(os.getpid()))
@@ -264,7 +265,7 @@ def cmd_listen() -> None:
                 time.sleep(0.5)
                 continue
 
-            if not requested.is_set():
+            if not requested.is_set() and time.monotonic() >= followup_until:
                 chunk_arr = np.frombuffer(raw_chunk, dtype=np.int16)
                 if wake_engine.predict(chunk_arr) < cfg.get("engines.openwakeword.threshold", 0.5):
                     continue
@@ -277,11 +278,17 @@ def cmd_listen() -> None:
             )
             full_pcm = np.frombuffer(audio, dtype=np.int16).astype(np.float32) / 32768.0
             notify_island(island_name, "think")
+            if not stt_ready:
+                stt_ready = stt_engine.initialize(cfg.get("engines.faster_whisper", {}))
+            if not stt_ready:
+                notify_island(island_name, "idle")
+                continue
             transcription = stt_engine.transcribe(full_pcm)
 
             if transcription:
                 response = router.route(transcription)
                 speak(response, tts)
+                followup_until = time.monotonic() + cfg.get("conversation.followup_seconds", 6)
                 while parec.stdout and parec.stdout.read(CHUNK_SIZE * 2):
                     pass
             else:

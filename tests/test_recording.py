@@ -1,6 +1,7 @@
 import wave
 from itertools import repeat
 from pathlib import Path
+from types import SimpleNamespace
 
 from victor.engines.stt.recording import record_utterance
 
@@ -39,11 +40,18 @@ def test_whisper_language_auto_and_overrides() -> None:
     with patch("faster_whisper.WhisperModel") as model:
         engine = FasterWhisperEngine()
         transcribe = model.return_value.transcribe
-        transcribe.return_value = ([], None)
+        transcribe.return_value = ([], SimpleNamespace(language="en", language_probability=0.98))
         for language, expected in [("auto", None), ("id", "id"), ("en", "en")]:
             assert engine.initialize({"language": language})
             engine.transcribe(np.zeros(16000))
             assert transcribe.call_args.kwargs["language"] == expected
+
+        assert engine.initialize({})
+        for guess in ("en", "ru"):
+            transcribe.reset_mock()
+            transcribe.return_value = ([], SimpleNamespace(language=guess, language_probability=0.37))
+            engine.transcribe(np.zeros(16000))
+            assert [c.kwargs["language"] for c in transcribe.call_args_list] == [None, "id"]
 
 
 def test_prefer_installed_whisper_offline() -> None:

@@ -45,13 +45,20 @@ class FasterWhisperEngine(STTEngine):
             return ""
         try:
             language = language or self.language
-            segments, _ = self.model.transcribe(
+            segments, info = self.model.transcribe(
                 audio_data,
                 language=None if language in (None, "auto") else language,
                 beam_size=1,
                 condition_on_previous_text=False,
-                initial_prompt="Hey Jarvis. Buka Discord, catat, putar lagu, pindah ke workspace. Open Spotify, next song.",
+                initial_prompt="Hey Jarvis. Jam berapa sekarang? Buka Discord, catat, putar lagu, pindah ke workspace. What time is it? Open Spotify, next song.",
             )
+            # Short Indonesian commands are often misclassified as weak English.
+            if (
+                language == "auto"
+                and info.language != "id"
+                and (info.language != "en" or info.language_probability < 0.5)
+            ):
+                return self.transcribe(audio_data, language="id")
             return " ".join(s.text for s in segments).strip()
         except Exception:
             return ""

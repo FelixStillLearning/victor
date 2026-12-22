@@ -22,6 +22,8 @@ def ensure_state_dir() -> Path:
 
 def notify_island(component: str, *args: object) -> bool:
     """Send an IPC command to Quickshell dynamic island."""
+    if not component:
+        return False
     try:
         cmd = ["qs", "-c", component, "ipc", "call", "island"] + [str(a) for a in args]
         subprocess.run(cmd, capture_output=True, timeout=3)

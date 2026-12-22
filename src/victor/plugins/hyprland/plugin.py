@@ -45,8 +45,8 @@ class HyprlandPlugin(VictorPlugin):
 
     def setup(self, config: Dict[str, Any]) -> bool:
         self.config = config
-        self.dynamic_island = config.get("enable_dynamic_island", True)
-        self.island_name = config.get("dynamic_island_component", "jarvis-island")
+        self.dynamic_island = config.get("enable_dynamic_island", False)
+        self.island_name = config.get("dynamic_island_component", "victor-island")
         return True
 
     def handle(self, intent: str, context: Dict[str, Any]) -> Optional[str]:

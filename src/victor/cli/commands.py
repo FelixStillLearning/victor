@@ -34,39 +34,37 @@ from victor.engines.stt.recording import microphone, record_utterance
 from victor.engines.tts.audio_effects import calculate_envelope
 from victor.engines.tts.piper import PiperTTSEngine
 from victor.engines.wakeword.openwakeword import OpenWakeWordEngine
+from victor.plugins.base import VictorPlugin
 from victor.plugins.clipboard import ClipboardPlugin
 from victor.plugins.history import HistoryPlugin
 from victor.plugins.hyprland import HyprlandPlugin
 from victor.plugins.media import MediaPlugin
 from victor.plugins.notes import NotesPlugin
 from victor.plugins.phone import PhonePlugin
-from victor.plugins.registry import get_registry
+from victor.plugins.registry import PluginRegistry
 from victor.plugins.tasks import TasksPlugin
 from victor.plugins.vision import VisionPlugin
+
+BUNDLED: tuple[type[VictorPlugin], ...] = (
+    HyprlandPlugin,
+    MediaPlugin,
+    TasksPlugin,
+    NotesPlugin,
+    PhonePlugin,
+    VisionPlugin,
+    ClipboardPlugin,
+    HistoryPlugin,
+)
 
 
 def setup_runtime() -> Tuple[IntentRouter, PiperTTSEngine]:
     """Assemble engines, registry, and intent router from active configuration."""
     cfg = get_config()
-    reg = get_registry()
-
-    # Initialize bundled plugins
-    plugins = [
-        HyprlandPlugin(),
-        MediaPlugin(),
-        TasksPlugin(),
-        NotesPlugin(),
-        PhonePlugin(),
-        VisionPlugin(),
-        ClipboardPlugin(),
-        HistoryPlugin(),
-    ]
-    enabled_plugins = set(cfg.get("plugins.enabled", [p.name for p in plugins]))
-    for p in plugins:
-        if p.name not in enabled_plugins:
-            continue
-        p_cfg = cfg.get(f"plugins.{p.name}", {})
-        reg.register(p, p_cfg)
+    reg = PluginRegistry()
+    enabled_plugins = cfg.get("plugins.enabled", [p.name for p in BUNDLED])
+    for plugin in BUNDLED:
+        if plugin.name in enabled_plugins:
+            reg.register(plugin(), cfg.get(f"plugins.{plugin.name}", {}))
 
     # Initialize LLM engine
     llm_type = cfg.get("engines.llm", "claude_cli")
@@ -101,10 +99,12 @@ def speak(text: str, tts: Optional[PiperTTSEngine] = None) -> None:
         wav_path = f"{tmp_dir}/out.wav"
         if engine.synthesize_to_file(text, wav_path):
             with SpeakingLock():
-                env, duration_ms = calculate_envelope(wav_path)
-                island_component = cfg.get("plugins.hyprland.dynamic_island_component", "jarvis-island")
-                if env:
-                    notify_island(island_component, "speak", text, ",".join(map(str, env)), duration_ms)
+                if cfg.island_component:
+                    env, duration_ms = calculate_envelope(wav_path)
+                    if env:
+                        notify_island(
+                            cfg.island_component, "speak", text, ",".join(map(str, env)), duration_ms
+                        )
                 subprocess.run(["pw-play", wav_path], check=False)
 
 
@@ -268,7 +268,7 @@ def cmd_listen() -> None:
     vad = VAD()
     stt_engine = FasterWhisperEngine()
     threshold = cfg.get("engines.openwakeword.threshold", 0.5)
-    island = cfg.get("plugins.hyprland.dynamic_island_component", "victor-island")
+    island = cfg.island_component
     followup = 0.0
 
     def voiced(chunk: bytes) -> bool:

@@ -61,7 +61,7 @@ enabled = [
 ]
 
 [plugins.hyprland]
-enable_dynamic_island = true
+enable_dynamic_island = false
 dynamic_island_component = "victor-island"
 
 [plugins.media]

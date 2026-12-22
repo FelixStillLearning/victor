@@ -1,9 +1,12 @@
 """Configuration loader and schema validator for V.I.C.T.O.R."""
 
 import json
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any, Dict, Optional
+
+import tomlkit
 
 DEFAULT_CONFIG_LOCATIONS = [
     Path.home() / ".config/victor/config.toml",
@@ -56,6 +59,37 @@ class ConfigManager:
             else:
                 return default
         return current
+
+    @property
+    def island_component(self) -> str:
+        if "hyprland" in self.get("plugins.enabled", ["hyprland"]) and self.get(
+            "plugins.hyprland.enable_dynamic_island", False
+        ):
+            return str(self.get("plugins.hyprland.dynamic_island_component", "victor-island"))
+        return ""
+
+    def save_plugins(self, enabled: list[str]) -> None:
+        """Preserve comments and credentials, and never edit the shipped example."""
+        path = self.config_path
+        if path is None or path in (DEFAULT_CONFIG_LOCATIONS[-1], LEGACY_CONFIG_LOCATION):
+            path = DEFAULT_CONFIG_LOCATIONS[0]
+            if path.exists():
+                raise ValueError(f"Refusing to overwrite unreadable config at {path}")
+            doc = tomlkit.document()
+            doc.update(self._data)
+        else:
+            doc = tomlkit.parse(path.read_text())
+        doc.setdefault("plugins", {})["enabled"] = enabled
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as f:
+            tmp = Path(f.name)
+            try:
+                f.write(doc.as_string())
+                f.flush()
+                tmp.replace(path)
+            finally:
+                tmp.unlink(missing_ok=True)
+        self.load(path)
 
     def as_dict(self) -> Dict[str, Any]:
         """Return the raw configuration dictionary."""

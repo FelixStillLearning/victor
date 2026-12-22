@@ -45,11 +45,13 @@ class NotesPlugin(VictorPlugin):
                 candidates.append(v_path / self.daily_dir)
             candidates.append(v_path)
 
-        candidates.extend([
-            Path.home() / "Documents/Obsidian",
-            Path.home() / "Obsidian",
-            Path.home() / "FELIXRDEV",
-        ])
+        candidates.extend(
+            [
+                Path.home() / "Documents/Obsidian",
+                Path.home() / "Obsidian",
+                Path.home() / "FELIXRDEV",
+            ]
+        )
 
         target_dir = None
         for candidate in candidates:

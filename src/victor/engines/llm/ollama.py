@@ -39,6 +39,6 @@ class OllamaEngine(LLMEngine):
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-                return data.get("response", "").strip()
+                return str(data.get("response", "")).strip()
         except Exception:
             return ""

@@ -4,10 +4,10 @@ import json
 import os
 import signal
 import subprocess
-import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 from datetime import date, datetime
 from pathlib import Path
@@ -21,9 +21,9 @@ from victor.core.ipc import (
     ensure_state_dir,
     notify_island,
 )
-from victor.core.persona import NUMBERS_MAP
 from victor.core.router import IntentRouter
 from victor.core.watcher import SystemWatcher
+from victor.engines.llm.base import LLMEngine
 from victor.engines.llm.claude_cli import ClaudeCLIEngine
 from victor.engines.llm.ollama import OllamaEngine
 from victor.engines.stt.faster_whisper import FasterWhisperEngine
@@ -63,7 +63,7 @@ def setup_runtime() -> Tuple[IntentRouter, PiperTTSEngine]:
 
     # Initialize LLM engine
     llm_type = cfg.get("engines.llm", "claude_cli")
-    llm_engine = None
+    llm_engine: LLMEngine
     if llm_type == "ollama":
         llm_engine = OllamaEngine()
         llm_engine.initialize(cfg.get("engines.ollama", {}))
@@ -137,9 +137,13 @@ def cmd_greet() -> None:
     lines = [f"Good {part}, {user_name}. All systems are online."]
     if city:
         try:
-            with urllib.request.urlopen(f"https://wttr.in/{urllib.request.quote(city)}?format=j1", timeout=3) as r:
+            with urllib.request.urlopen(
+                f"https://wttr.in/{urllib.parse.quote(city)}?format=j1", timeout=3
+            ) as r:
                 cur = json.load(r)["current_condition"][0]
-                lines.append(f"It is {cur['temp_C']} degrees outside, {cur['weatherDesc'][0]['value'].strip().lower()}.")
+                lines.append(
+                    f"It is {cur['temp_C']} degrees outside, {cur['weatherDesc'][0]['value'].strip().lower()}."
+                )
         except Exception:
             pass
 
@@ -164,7 +168,9 @@ def cmd_brief() -> None:
 def cmd_done(status: str, pid: str, command_line: str) -> None:
     """Execute 'victor done <status> <pid> <cmd>' invoked by terminal shell hooks."""
     try:
-        active_pid = json.loads(subprocess.run(["hyprctl", "activewindow", "-j"], capture_output=True, text=True).stdout or "{}").get("pid")
+        active_pid = json.loads(
+            subprocess.run(["hyprctl", "activewindow", "-j"], capture_output=True, text=True).stdout or "{}"
+        ).get("pid")
     except Exception:
         active_pid = None
 
@@ -223,6 +229,7 @@ def cmd_watch() -> None:
 def cmd_listen() -> None:
     """Start continuous wake-word and audio recognition loop."""
     import numpy as np
+
     cfg = get_config()
     router, tts = setup_runtime()
 

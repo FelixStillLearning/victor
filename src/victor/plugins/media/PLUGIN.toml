@@ -6,7 +6,7 @@ author = "Felix Angga Resky"
 
 [dependencies]
 system_packages = ["playerctl", "wireplumber"]
-python_packages = ["requests"]
+python_packages = []
 
 [triggers]
 keywords = [

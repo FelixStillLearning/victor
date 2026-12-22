@@ -13,6 +13,7 @@ Every plugin must inherit from `VictorPlugin` defined in `victor.plugins.base`:
 from abc import ABC, abstractmethod
 from typing import Optional, Dict, Any, List
 
+
 class VictorPlugin(ABC):
     name: str = ""
     description: str = ""

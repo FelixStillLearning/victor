@@ -3,11 +3,6 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional
 
-try:
-    import numpy as np  # type: ignore
-except ImportError:
-    np = None  # type: ignore
-
 
 class STTEngine(ABC):
     """Abstract interface for acoustic transcription engines."""

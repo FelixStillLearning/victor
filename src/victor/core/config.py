@@ -1,14 +1,9 @@
 """Configuration loader and schema validator for V.I.C.T.O.R."""
 
 import json
-import os
+import tomllib
 from pathlib import Path
 from typing import Any, Dict, Optional
-
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib  # type: ignore
 
 DEFAULT_CONFIG_LOCATIONS = [
     Path.home() / ".config/victor/config.toml",

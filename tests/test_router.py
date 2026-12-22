@@ -1,10 +1,11 @@
 """Unit tests for the IntentRouter."""
 
+from tests.conftest import MockLLMEngine
 from victor.core.router import IntentRouter
 from victor.plugins.registry import PluginRegistry
 
 
-def test_router_ping(test_registry: PluginRegistry, mock_llm) -> None:
+def test_router_ping(test_registry: PluginRegistry, mock_llm: MockLLMEngine) -> None:
     router = IntentRouter(registry=test_registry, llm=mock_llm)
     res = router.route("Victor, ping")
     assert res == "Pong, sir."
@@ -42,7 +43,7 @@ def test_router_destructive_confirmation(test_registry: PluginRegistry) -> None:
     assert router.pending_confirmation is None
 
 
-def test_router_llm_fallback(mock_llm) -> None:
+def test_router_llm_fallback(mock_llm: MockLLMEngine) -> None:
     empty_reg = PluginRegistry()
     mock_llm.predefined_response = "The capital of France is Paris, sir."
     router = IntentRouter(registry=empty_reg, llm=mock_llm)

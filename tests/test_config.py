@@ -1,7 +1,7 @@
 """Unit tests for configuration management."""
 
-import json
 from pathlib import Path
+
 from victor.core.config import ConfigManager
 
 

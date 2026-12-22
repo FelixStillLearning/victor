@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Every check that must pass before a commit. CI runs this same script.
+set -uo pipefail
+cd "$(dirname "$0")"
+
+# The checks are independent, so run them side by side and report every failure.
+declare -A pids
+uv run --frozen ruff check . & pids[lint]=$!
+uv run --frozen ruff format --check . & pids[format]=$!
+uv run --frozen mypy & pids[types]=$!
+uv run --frozen pytest -q & pids[tests]=$!
+
+status=0
+for name in lint format types tests; do
+    if wait "${pids[$name]}"; then echo "ok   $name"; else echo "FAIL $name"; status=1; fi
+done
+exit $status

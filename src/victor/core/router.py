@@ -9,7 +9,9 @@ from victor.core.persona import format_system_prompt, is_indonesian
 from victor.engines.llm.base import LLMEngine
 from victor.plugins.registry import PluginRegistry, get_registry
 
-YES_PATTERNS = re.compile(r"\b(ya|iya|iyah|yes|yeah|yep|oke|okay|ok|lanjut|betul|benar|boleh|sure|do it|go ahead)\b", re.I)
+YES_PATTERNS = re.compile(
+    r"\b(ya|iya|iyah|yes|yeah|yep|oke|okay|ok|lanjut|betul|benar|boleh|sure|do it|go ahead)\b", re.I
+)
 
 
 class IntentRouter:
@@ -18,7 +20,7 @@ class IntentRouter:
     def __init__(self, registry: Optional[PluginRegistry] = None, llm: Optional[LLMEngine] = None) -> None:
         self.registry = registry or get_registry()
         self.llm = llm
-        self.pending_confirmation: Optional[Tuple[str, Callable[[], None]]] = None
+        self.pending_confirmation: Optional[Tuple[str, Callable[[], object]]] = None
         self.conversation_history: List[Tuple[str, str]] = []
         self.system_prompt = format_system_prompt()
 
@@ -31,7 +33,9 @@ class IntentRouter:
         if self.pending_confirmation:
             msg, action = self.pending_confirmation
             self.pending_confirmation = None
-            if YES_PATTERNS.search(cleaned) and not re.search(r"\b(no|nggak|gak|ga|tidak|jangan)\b", cleaned, re.I):
+            if YES_PATTERNS.search(cleaned) and not re.search(
+                r"\b(no|nggak|gak|ga|tidak|jangan)\b", cleaned, re.I
+            ):
                 threading.Timer(2.0, action).start()
                 return msg
             return "Very well, sir. Action cancelled."
@@ -43,13 +47,22 @@ class IntentRouter:
             return "Very well, sir."
 
         # 2. Check for destructive system power commands requiring confirmation
-        if re.search(r"\b(shut ?down|power off|matikan (laptop|komputer|pc)|matiin (laptop|komputer|pc))\b", cleaned, re.I):
+        if re.search(
+            r"\b(shut ?down|power off|matikan (laptop|komputer|pc)|matiin (laptop|komputer|pc))\b",
+            cleaned,
+            re.I,
+        ):
             import subprocess
-            self.pending_confirmation = ("Shutting down, sir.", lambda: subprocess.run(["systemctl", "poweroff"]))
+
+            self.pending_confirmation = (
+                "Shutting down, sir.",
+                lambda: subprocess.run(["systemctl", "poweroff"]),
+            )
             return "Shall I shut down the workstation, sir?"
 
         if re.search(r"\b(restart|reboot|mulai ulang)\b", cleaned, re.I):
             import subprocess
+
             self.pending_confirmation = ("Restarting, sir.", lambda: subprocess.run(["systemctl", "reboot"]))
             return "Shall I restart the workstation, sir?"
 
@@ -84,6 +97,8 @@ class IntentRouter:
             "Reply as VICTOR: either one ACTION: <command> line, or at most two short spoken sentences in English only.\nVICTOR:"
         )
 
+        if self.llm is None:
+            return ""
         out = self.llm.query(prompt, self.system_prompt)
         m = re.search(r"ACTION:\s*`?([^`\n]+)", out)
         if m:
@@ -93,7 +108,9 @@ class IntentRouter:
             return res if res is not None else "I am afraid that is not within my reach yet, sir."
 
         if out and is_indonesian(out):
-            trans_prompt = f"Translate into natural spoken English, keeping the executive butler tone and 'sir':\n{out}"
+            trans_prompt = (
+                f"Translate into natural spoken English, keeping the executive butler tone and 'sir':\n{out}"
+            )
             translated = self.llm.query(trans_prompt, self.system_prompt)
             return translated or out
 

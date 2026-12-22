@@ -2,7 +2,7 @@
 
 import json
 import subprocess
-from typing import Dict, List, Optional
+from typing import Any, Dict, List
 
 
 class AtspiReader:
@@ -11,7 +11,8 @@ class AtspiReader:
     def __init__(self) -> None:
         self.pyatspi_available = False
         try:
-            import pyatspi  # type: ignore
+            import pyatspi
+
             self.pyatspi = pyatspi
             self.pyatspi_available = True
         except ImportError:
@@ -32,12 +33,14 @@ class AtspiReader:
             "content": accessible_text,
         }
 
-    def _get_hyprland_active_window(self) -> Dict[str, str]:
+    def _get_hyprland_active_window(self) -> Dict[str, Any]:
         """Fetch active window details from Hyprland compositor."""
         try:
-            out = subprocess.run(["hyprctl", "activewindow", "-j"],
-                                 capture_output=True, text=True, timeout=3).stdout
-            return json.loads(out or "{}")
+            out = subprocess.run(
+                ["hyprctl", "activewindow", "-j"], capture_output=True, text=True, timeout=3
+            ).stdout
+            data: Dict[str, Any] = json.loads(out or "{}")
+            return data
         except Exception:
             return {}
 

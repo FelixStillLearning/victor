@@ -1,7 +1,9 @@
 """Faster-Whisper CTranslate2 transcription engine."""
 
 from typing import Any, Dict, Optional
+
 import numpy as np
+
 from victor.engines.stt.base import STTEngine
 
 
@@ -19,7 +21,10 @@ class FasterWhisperEngine(STTEngine):
 
         try:
             from faster_whisper import WhisperModel
-            self.model = WhisperModel(model_size, device=device, compute_type=compute_type, cpu_threads=threads)
+
+            self.model = WhisperModel(
+                model_size, device=device, compute_type=compute_type, cpu_threads=threads
+            )
             return True
         except Exception as err:
             print(f"Warning: Failed to load Faster-Whisper model: {err}")

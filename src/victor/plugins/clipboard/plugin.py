@@ -50,8 +50,9 @@ class ClipboardPlugin(VictorPlugin):
     def _get_clipboard_text(self) -> str:
         """Fetch current text from Wayland clipboard via wl-paste."""
         try:
-            return subprocess.run(["wl-paste", "--no-newline"],
-                                  capture_output=True, text=True, timeout=2).stdout.strip()
+            return subprocess.run(
+                ["wl-paste", "--no-newline"], capture_output=True, text=True, timeout=2
+            ).stdout.strip()
         except Exception:
             return ""
 

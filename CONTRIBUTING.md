@@ -16,22 +16,18 @@ All contributors are expected to uphold a professional, respectful, and construc
    ```bash
    git checkout -b feat/your-feature-name
    ```
-2. Set up a virtual development environment:
+2. Set up the development environment with [uv](https://docs.astral.sh/uv/) and install the commit hook:
    ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -e ".[dev,vision]"
+   uv sync
+   uv run pre-commit install
    ```
-3. Ensure formatting and static analysis checks pass:
+3. Run every check (lint, format, strict types, tests). CI runs the same script on Python 3.11 to 3.14:
    ```bash
-   ruff check .
-   black --check .
-   mypy src/victor
+   ./check
    ```
-4. Run the automated test suite:
-   ```bash
-   pytest tests/ -v
-   ```
+
+Tests run in a sandbox (`tests/conftest.py`): subprocesses and HTTP are faked, and `HOME` and `PATH` point to a
+temporary directory. Never bypass it. Earlier tests wrote into a real notes vault.
 
 ---
 

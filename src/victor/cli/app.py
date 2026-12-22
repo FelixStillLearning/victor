@@ -137,6 +137,7 @@ def main(args: Optional[List[str]] = None) -> int:
         action = parsed.config_action or "show"
         if action == "show":
             import json
+
             cfg = get_config()
             print(json.dumps(cfg.as_dict(), indent=2))
             return 0

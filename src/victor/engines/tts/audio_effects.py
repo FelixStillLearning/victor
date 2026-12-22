@@ -28,7 +28,7 @@ def calculate_envelope(wav_path: str) -> Tuple[List[float], int]:
         pcm = array.array("h", frames)
         step = rate // 20
         rms = [
-            (sum(x * x for x in pcm[i:i + step:4]) / max(1, len(pcm[i:i + step:4]))) ** 0.5
+            (sum(x * x for x in pcm[i : i + step : 4]) / max(1, len(pcm[i : i + step : 4]))) ** 0.5
             for i in range(0, len(pcm), step)
         ]
         peak = max(rms or [1.0]) or 1.0

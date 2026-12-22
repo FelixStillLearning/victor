@@ -2,13 +2,12 @@
 
 import json
 import logging
-import re
 import shutil
 import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Dict, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set
 
 logger = logging.getLogger("victor.watcher")
 
@@ -19,7 +18,9 @@ HWMON_PATH = Path("/sys/class/hwmon")
 class SystemWatcher:
     """Monitors battery, charger, CPU thermals, memory, disks, and connected devices."""
 
-    def __init__(self, alert_callback: Callable[[str], None], config: Optional[Dict] = None) -> None:
+    def __init__(
+        self, alert_callback: Callable[[str], None], config: Optional[Dict[str, Any]] = None
+    ) -> None:
         self.alert_callback = alert_callback
         self.config = config or {}
         self.cooldown_seconds: int = 30 * 60
@@ -31,7 +32,7 @@ class SystemWatcher:
         self.cpu_temp_max = self.config.get("cpu_temp_max_celsius", 90)
         self.ram_min_free = self.config.get("ram_min_free_ratio", 0.07)
         self.disk_min_free = self.config.get("disk_min_free_ratio", 0.10)
-        self.quiet_hours = self.config.get("quiet_hours", [22, 7])
+        self.quiet_hours: List[int] = self.config.get("quiet_hours", [22, 7])
 
     def start(self) -> None:
         """Launch background monitoring threads."""
@@ -65,7 +66,9 @@ class SystemWatcher:
                 if new_plugged:
                     self._emit_alert(f"Charger connected, sir. Battery at {new_pct} percent.")
                 else:
-                    self._emit_alert(f"Running on battery power, sir. {new_pct} percent remaining. Power saver engaged.")
+                    self._emit_alert(
+                        f"Running on battery power, sir. {new_pct} percent remaining. Power saver engaged."
+                    )
                 warned_battery = set()
             elif not new_plugged:
                 for threshold in self.low_thresholds:
@@ -74,7 +77,9 @@ class SystemWatcher:
                         if threshold > 5:
                             self._emit_alert(f"Battery at {new_pct} percent, sir. I suggest plugging in.")
                         else:
-                            self._emit_alert(f"Battery critical at {new_pct} percent, sir. Shutdown is imminent.")
+                            self._emit_alert(
+                                f"Battery critical at {new_pct} percent, sir. Shutdown is imminent."
+                            )
                         break
             pct, plugged = new_pct, new_plugged
 
@@ -86,11 +91,15 @@ class SystemWatcher:
                 consecutive_hot_ticks = 0
 
             if consecutive_hot_ticks == 3:
-                self._emit_cooldown("temp", f"CPU temperature is at {temp} degrees, sir. You may want to ease off.")
+                self._emit_cooldown(
+                    "temp", f"CPU temperature is at {temp} degrees, sir. You may want to ease off."
+                )
 
             # 3. RAM & Storage Free Margins
             if self.get_ram_free_ratio() < self.ram_min_free:
-                self._emit_cooldown("ram", "System memory is almost full, sir. Consider closing a few applications.")
+                self._emit_cooldown(
+                    "ram", "System memory is almost full, sir. Consider closing a few applications."
+                )
 
             disk_free_ratio = self.get_disk_free_ratio("/")
             if disk_free_ratio < self.disk_min_free:
@@ -100,12 +109,20 @@ class SystemWatcher:
             # 4. Monitors and Audio Outputs
             n_monitors = self.get_monitor_count()
             if n_monitors != current_monitors and n_monitors > 0:
-                self._emit_alert("External display connected, sir." if n_monitors > current_monitors else "External display disconnected, sir.")
+                self._emit_alert(
+                    "External display connected, sir."
+                    if n_monitors > current_monitors
+                    else "External display disconnected, sir."
+                )
                 current_monitors = n_monitors
 
             audio_sink = self.get_audio_sink_type()
             if audio_sink and audio_sink != current_audio:
-                self._emit_alert("Headphones connected, sir." if audio_sink == "headphones" else "Switched to speakers, sir.")
+                self._emit_alert(
+                    "Headphones connected, sir."
+                    if audio_sink == "headphones"
+                    else "Switched to speakers, sir."
+                )
                 current_audio = audio_sink
 
             bt_devices = self.get_connected_bluetooth()
@@ -133,14 +150,26 @@ class SystemWatcher:
     def _farewell_listener(self) -> None:
         """Inhibit shutdown briefly to pronounce farewell greeting."""
         try:
-            inhibit = subprocess.Popen([
-                "systemd-inhibit", "--what=shutdown", "--mode=delay",
-                "--who=Victor", "--why=Farewell", "sleep", "infinity"
-            ])
-            mon = subprocess.Popen([
-                "dbus-monitor", "--system",
-                "type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForShutdown'"
-            ], stdout=subprocess.PIPE, text=True)
+            inhibit = subprocess.Popen(
+                [
+                    "systemd-inhibit",
+                    "--what=shutdown",
+                    "--mode=delay",
+                    "--who=Victor",
+                    "--why=Farewell",
+                    "sleep",
+                    "infinity",
+                ]
+            )
+            mon = subprocess.Popen(
+                [
+                    "dbus-monitor",
+                    "--system",
+                    "type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForShutdown'",
+                ],
+                stdout=subprocess.PIPE,
+                text=True,
+            )
 
             if mon.stdout:
                 for line in mon.stdout:
@@ -183,7 +212,7 @@ class SystemWatcher:
         """Calculate available memory ratio from /proc/meminfo."""
         try:
             lines = Path("/proc/meminfo").read_text().splitlines()
-            info = dict(l.split(":", 1) for l in lines)
+            info = dict(line.split(":", 1) for line in lines)
             avail = int(info["MemAvailable"].split()[0])
             total = int(info["MemTotal"].split()[0])
             return avail / total
@@ -203,7 +232,9 @@ class SystemWatcher:
     def get_monitor_count() -> int:
         """Query Hyprland active monitor count."""
         try:
-            out = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=3).stdout
+            out = subprocess.run(
+                ["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=3
+            ).stdout
             return len(json.loads(out or "[]"))
         except Exception:
             return 0
@@ -212,8 +243,12 @@ class SystemWatcher:
     def get_audio_sink_type() -> str:
         """Detect active audio sink type (headphones vs speakers)."""
         try:
-            default_sink = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, timeout=2).stdout.strip()
-            sinks_json = subprocess.run(["pactl", "-f", "json", "list", "sinks"], capture_output=True, text=True, timeout=2).stdout
+            default_sink = subprocess.run(
+                ["pactl", "get-default-sink"], capture_output=True, text=True, timeout=2
+            ).stdout.strip()
+            sinks_json = subprocess.run(
+                ["pactl", "-f", "json", "list", "sinks"], capture_output=True, text=True, timeout=2
+            ).stdout
             sinks = json.loads(sinks_json or "[]")
             for s in sinks:
                 if s.get("name") == default_sink:
@@ -227,11 +262,13 @@ class SystemWatcher:
     def get_connected_bluetooth() -> Set[str]:
         """Fetch set of currently connected Bluetooth devices."""
         try:
-            out = subprocess.run(["bluetoothctl", "devices", "Connected"], capture_output=True, text=True, timeout=3).stdout
+            out = subprocess.run(
+                ["bluetoothctl", "devices", "Connected"], capture_output=True, text=True, timeout=3
+            ).stdout
             return {
-                l.split(" ", 2)[2]
-                for l in out.splitlines()
-                if l.startswith("Device ") and len(l.split(" ", 2)) == 3
+                line.split(" ", 2)[2]
+                for line in out.splitlines()
+                if line.startswith("Device ") and len(line.split(" ", 2)) == 3
             }
         except Exception:
             return set()

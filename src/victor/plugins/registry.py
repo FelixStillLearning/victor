@@ -1,8 +1,6 @@
 """Plugin discovery, lifecycle management, and execution dispatcher."""
 
-import importlib
 import logging
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from victor.plugins.base import VictorPlugin

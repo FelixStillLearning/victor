@@ -37,7 +37,10 @@ class TasksPlugin(VictorPlugin):
     def handle(self, intent: str, context: Dict[str, Any]) -> Optional[str]:
         t = intent.lower().strip(" .!?")
 
-        m = re.search(r"\b(?:(?:tambah(?:kan)?|tambahin|bikin|buat(?:kan)?|add)\s+(?:a\s+)?(?:tugas|task|to ?do))\b[:,]?\s*(.*)", t)
+        m = re.search(
+            r"\b(?:(?:tambah(?:kan)?|tambahin|bikin|buat(?:kan)?|add)\s+(?:a\s+)?(?:tugas|task|to ?do))\b[:,]?\s*(.*)",
+            t,
+        )
         if m:
             content = m.group(1).strip()
             return self._add_todoist_task(content)
@@ -54,7 +57,7 @@ class TasksPlugin(VictorPlugin):
             match = re.search(rf"\b({pattern})\b", text)
             if match:
                 due_string = due
-                text = (text[:match.start()] + text[match.end():]).strip()
+                text = (text[: match.start()] + text[match.end() :]).strip()
                 break
 
         body: Dict[str, Any] = {"content": text[:1].upper() + text[1:] if text else "New Task"}
@@ -69,6 +72,8 @@ class TasksPlugin(VictorPlugin):
         try:
             with urllib.request.urlopen(req, timeout=8):
                 pass
-            return f"Added '{body['content']}' to your tasks{' for ' + due_string if due_string else ''}, sir."
+            return (
+                f"Added '{body['content']}' to your tasks{' for ' + due_string if due_string else ''}, sir."
+            )
         except Exception:
             return "I could not reach Todoist, sir."

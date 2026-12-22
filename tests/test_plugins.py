@@ -1,6 +1,5 @@
 """Unit tests for plugin lifecycle and bundled plugins."""
 
-from victor.plugins.clipboard import ClipboardPlugin
 from victor.plugins.history import HistoryPlugin
 from victor.plugins.hyprland import HyprlandPlugin
 from victor.plugins.media import MediaPlugin
@@ -53,6 +52,7 @@ def test_tasks_plugin_unconfigured() -> None:
     p = TasksPlugin()
     p.setup({})
     res = p.handle("tambah tugas selesaikan laporan besok", {})
+    assert res is not None
     assert "Todoist token is not configured" in res
 
 
@@ -61,6 +61,7 @@ def test_phone_plugin() -> None:
     p.setup({})
     # If no phone connected, reports unreachable
     res = p.handle("cari hp saya", {})
+    assert res is not None
     assert "cannot reach your phone" in res or "Ringing your phone" in res
 
 

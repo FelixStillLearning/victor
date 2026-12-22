@@ -33,3 +33,7 @@ class OpenWakeWordEngine(WakeWordEngine):
             return float(prediction.get(self.target_model_name, 0.0))
         except Exception:
             return 0.0
+
+    def reset(self) -> None:
+        if self.model is not None:
+            self.model.reset()

@@ -1,0 +1,51 @@
+import json
+import os
+import signal
+from unittest.mock import Mock, patch
+
+from tests.conftest import FakeSystem
+from victor.cli import commands
+from victor.core.ipc import LISTEN_PID_FILE
+from victor.engines.stt.recording import mic_busy, microphone
+
+
+def test_mic_ignores_own_process_and_monitor(system: FakeSystem) -> None:
+    system.outputs["pactl -f json list sources"] = json.dumps(
+        [{"index": 1, "name": "mic"}, {"index": 2, "name": "sink.monitor"}]
+    )
+    system.outputs["pactl -f json list source-outputs"] = json.dumps(
+        [
+            {"source": 1, "properties": {"application.process.id": "123"}},
+            {"source": 2, "properties": {"application.process.id": "321"}},
+        ]
+    )
+    assert not mic_busy(123)
+    assert mic_busy(None)
+
+
+def test_playback_stops_capture_and_reaps_recorder() -> None:
+    rec = Mock()
+    rec.stdout.read.return_value = bytes(2560)
+    with (
+        patch("victor.engines.stt.recording.mic_busy", return_value=False),
+        patch("victor.engines.stt.recording.is_speaking", side_effect=[False, True]),
+        patch("subprocess.Popen", return_value=rec),
+    ):
+        assert list(microphone()) == []
+    rec.kill.assert_called_once()
+    rec.wait.assert_called_once()
+
+
+def test_ask_signals_running_listener_only() -> None:
+    with patch.object(commands, "speak") as speak, patch("os.kill") as send:
+        LISTEN_PID_FILE.write_text("123")
+        commands.cmd_ask()
+        send.assert_not_called()
+        speak.assert_called_once()
+        LISTEN_PID_FILE.unlink()
+        with commands.listener_signal() as requested:
+            commands.cmd_ask()
+            send.assert_called_once_with(os.getpid(), signal.SIGUSR1)
+            signal.raise_signal(signal.SIGUSR1)
+            assert requested.is_set()
+        assert not LISTEN_PID_FILE.exists()

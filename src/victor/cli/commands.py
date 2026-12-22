@@ -1,5 +1,6 @@
 """Subcommand execution handlers for V.I.C.T.O.R. CLI."""
 
+import fcntl
 import json
 import os
 import signal
@@ -9,6 +10,8 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Optional, Tuple
@@ -27,7 +30,7 @@ from victor.engines.llm.base import LLMEngine
 from victor.engines.llm.claude_cli import ClaudeCLIEngine
 from victor.engines.llm.ollama import OllamaEngine
 from victor.engines.stt.faster_whisper import FasterWhisperEngine
-from victor.engines.stt.recording import speech_ended
+from victor.engines.stt.recording import microphone, record_utterance
 from victor.engines.tts.audio_effects import calculate_envelope
 from victor.engines.tts.piper import PiperTTSEngine
 from victor.engines.wakeword.openwakeword import OpenWakeWordEngine
@@ -209,15 +212,35 @@ def cmd_toggle() -> None:
         speak("Listening disabled, sir.")
 
 
-def cmd_ask() -> None:
-    """Trigger single-shot listening without hotword."""
-    if LISTEN_PID_FILE.exists():
+@contextmanager
+def listener_signal() -> Iterator[threading.Event]:
+    requested = threading.Event()
+    with LISTEN_PID_FILE.open("a+") as pid_file:
+        fcntl.flock(pid_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        previous = signal.signal(signal.SIGUSR1, lambda *_: requested.set())
         try:
-            pid = int(LISTEN_PID_FILE.read_text().strip())
-            os.kill(pid, signal.SIGUSR1)
-            return
-        except Exception:
-            pass
+            pid_file.truncate(0)
+            pid_file.write(str(os.getpid()))
+            pid_file.flush()
+            yield requested
+        finally:
+            LISTEN_PID_FILE.unlink(missing_ok=True)
+            signal.signal(signal.SIGUSR1, previous)
+
+
+def cmd_ask() -> None:
+    """Only signal a live listener holding the PID lock."""
+    try:
+        with LISTEN_PID_FILE.open() as pid_file:
+            pid = int(pid_file.read())
+            try:
+                fcntl.flock(pid_file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if pid > 1:
+                    os.kill(pid, signal.SIGUSR1)
+                    return
+    except (OSError, ValueError):
+        pass
     speak("My listening module is offline, sir.")
 
 
@@ -237,65 +260,53 @@ def cmd_listen() -> None:
     cfg = get_config()
     router, tts = setup_runtime()
 
-    wake_engine = OpenWakeWordEngine()
-    wake_engine.initialize(cfg.get("engines.openwakeword", {}))
+    from openwakeword.vad import VAD
 
+    wake_engine = OpenWakeWordEngine()
+    if not wake_engine.initialize(cfg.get("engines.openwakeword", {})):
+        raise SystemExit("Wake model unavailable. Run install.sh first.")
+    vad = VAD()
     stt_engine = FasterWhisperEngine()
-    stt_ready = False
-    followup_until = 0.0
+    threshold = cfg.get("engines.openwakeword.threshold", 0.5)
+    island = cfg.get("plugins.hyprland.dynamic_island_component", "victor-island")
+    followup = 0.0
+
+    def voiced(chunk: bytes) -> bool:
+        return bool(vad.predict(np.frombuffer(chunk, dtype=np.int16), frame_size=640) > 0.5)
 
     ensure_state_dir()
-    LISTEN_PID_FILE.write_text(str(os.getpid()))
-    requested = threading.Event()
-    signal.signal(signal.SIGUSR1, lambda *_: requested.set())
-
-    # Run parec audio stream
-    parec = subprocess.Popen(
-        ["parec", "--raw", "--rate=16000", "--channels=1", "--format=s16le"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-    )
-
-    CHUNK_SIZE = 1280  # 80ms at 16kHz
-    try:
+    with listener_signal() as requested:
         while True:
-            raw_chunk = parec.stdout.read(CHUNK_SIZE * 2) if parec.stdout else b""
-            if not raw_chunk:
-                time.sleep(0.01)
-                continue
+            with closing(microphone()) as chunks:
+                if not followup:
+                    for chunk in chunks:
+                        if (
+                            requested.is_set()
+                            or wake_engine.predict(np.frombuffer(chunk, dtype=np.int16)) >= threshold
+                        ):
+                            break
+                    else:
+                        requested.clear()
+                        wake_engine.reset()
+                        time.sleep(1)
+                        continue
+                requested.clear()
+                notify_island(island, "hear")
+                vad.reset_states()
+                audio = record_utterance(chunks, voiced, wait=followup or 4)
+                followup = 0.0
 
-            if LISTEN_OFF_FLAG.exists():
-                time.sleep(0.5)
-                continue
-
-            if not requested.is_set() and time.monotonic() >= followup_until:
-                chunk_arr = np.frombuffer(raw_chunk, dtype=np.int16)
-                if wake_engine.predict(chunk_arr) < cfg.get("engines.openwakeword.threshold", 0.5):
-                    continue
-            requested.clear()
-            island_name = cfg.get("plugins.hyprland.dynamic_island_component", "victor-island")
-            notify_island(island_name, "hear")
-            audio = speech_ended(
-                iter(lambda: parec.stdout.read(CHUNK_SIZE * 2) if parec.stdout else b"", b""),
-                silence_chunks=cfg.get("audio.silence_chunks", 12),
-            )
-            full_pcm = np.frombuffer(audio, dtype=np.int16).astype(np.float32) / 32768.0
-            notify_island(island_name, "think")
-            if not stt_ready:
-                stt_ready = stt_engine.initialize(cfg.get("engines.faster_whisper", {}))
-            if not stt_ready:
-                notify_island(island_name, "idle")
-                continue
-            transcription = stt_engine.transcribe(full_pcm)
-
-            if transcription:
-                response = router.route(transcription)
-                speak(response, tts)
-                followup_until = time.monotonic() + cfg.get("conversation.followup_seconds", 6)
-                while parec.stdout and parec.stdout.read(CHUNK_SIZE * 2):
-                    pass
-            else:
-                notify_island(island_name, "idle")
-    finally:
-        parec.kill()
-        LISTEN_PID_FILE.unlink(missing_ok=True)
+            # Discard the capture pipe before transcription and playback.
+            wake_engine.reset()
+            if audio:
+                notify_island(island, "think")
+                if stt_engine.model is None and not stt_engine.initialize(
+                    cfg.get("engines.faster_whisper", {})
+                ):
+                    raise SystemExit("Speech model unavailable. Run install.sh first.")
+                pcm = np.frombuffer(audio, dtype=np.int16).astype(np.float32) / 32768
+                transcription = stt_engine.transcribe(pcm)
+                if transcription:
+                    speak(router.route(transcription), tts)
+                    followup = cfg.get("conversation.followup_seconds", 6)
+            notify_island(island, "idle")

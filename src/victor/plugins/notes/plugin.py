@@ -19,7 +19,7 @@ class NotesPlugin(VictorPlugin):
     def setup(self, config: Dict[str, Any]) -> bool:
         self.config = config
         obsidian_cfg = config.get("obsidian", {})
-        self.vault_path = obsidian_cfg.get("vault_path") or config.get("vault_path", "~/FELIXRDEV")
+        self.vault_path = obsidian_cfg.get("vault_path") or config.get("vault_path", "~/Documents/Obsidian")
         self.daily_dir = obsidian_cfg.get("daily_notes_dir", "Daily")
         return True
 

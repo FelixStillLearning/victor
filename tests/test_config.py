@@ -28,14 +28,14 @@ llm = "ollama"
 def test_legacy_migration() -> None:
     legacy = {
         "city": "Surabaya",
-        "todoist_token": "secret_token_123",
-        "thesis_dir": "/tmp/thesis",
+        "todoist_token": "example-token",
+        "thesis_dir": "/tmp/example-vault",
     }
     migrated = ConfigManager._migrate_legacy_config(legacy)
 
     assert migrated["location"]["city"] == "Surabaya"
-    assert migrated["plugins"]["tasks"]["todoist"]["api_token"] == "secret_token_123"
-    assert migrated["plugins"]["notes"]["obsidian"]["vault_path"] == "/tmp/thesis"
+    assert migrated["plugins"]["tasks"]["todoist"]["api_token"] == "example-token"
+    assert migrated["plugins"]["notes"]["obsidian"]["vault_path"] == "/tmp/example-vault"
     assert migrated["user"]["honorific"] == "sir"
 
 

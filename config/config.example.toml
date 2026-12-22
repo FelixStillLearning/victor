@@ -75,7 +75,7 @@ spotify_client_secret = ""
 api_token = ""
 
 [plugins.notes.obsidian]
-vault_path = "~/FELIXRDEV"
+vault_path = "~/Documents/Obsidian"
 daily_notes_dir = "Daily"
 
 [plugins.phone.kdeconnect]

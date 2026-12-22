@@ -49,7 +49,7 @@ installer after recreating the virtual environment to restore the wake and VAD m
 
 Input language defaults to automatic detection. Set `language` under
 `[engines.faster_whisper]` to `"id"` or `"en"` to override it. Notes go to
-`~/FELIXRDEV/Daily/YYYY-MM-DD.md`. Plugin changes persist in TOML and take effect
+`~/Documents/Obsidian/Daily/YYYY-MM-DD.md` by default. Plugin changes persist in TOML and take effect
 when the listener restarts. The configured language model receives unmatched commands
 and recent conversation context. Speech recognition and synthesis run locally.
 

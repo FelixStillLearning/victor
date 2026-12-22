@@ -41,7 +41,7 @@ class FasterWhisperEngine(STTEngine):
             return False
 
     def transcribe(self, audio_data: np.ndarray, language: Optional[str] = None) -> str:
-        if self.model is None:
+        if self.model is None or not audio_data.any():
             return ""
         try:
             language = language or self.language
@@ -50,8 +50,14 @@ class FasterWhisperEngine(STTEngine):
                 language=None if language in (None, "auto") else language,
                 beam_size=1,
                 condition_on_previous_text=False,
-                initial_prompt="Hey Jarvis. Jam berapa sekarang? Buka Discord, catat, putar lagu, pindah ke workspace. What time is it? Open Spotify, next song.",
+                initial_prompt="Bahasa Indonesia. Waktu, jam, berapa, sekarang."
+                if language == "id"
+                else None,
+                vad_filter=True,
+                vad_parameters={"min_speech_duration_ms": 96},
             )
+            if not info.duration_after_vad:
+                return ""
             # Short Indonesian commands are often misclassified as weak English.
             if (
                 language == "auto"
@@ -59,6 +65,11 @@ class FasterWhisperEngine(STTEngine):
                 and (info.language != "en" or info.language_probability < 0.5)
             ):
                 return self.transcribe(audio_data, language="id")
-            return " ".join(s.text for s in segments).strip()
+            words = []
+            for segment in segments:
+                if segment.no_speech_prob >= 0.6:
+                    return ""
+                words.append(segment.text)
+            return " ".join(words).strip()
         except Exception:
             return ""

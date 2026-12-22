@@ -40,17 +40,23 @@ def test_whisper_language_auto_and_overrides() -> None:
     with patch("faster_whisper.WhisperModel") as model:
         engine = FasterWhisperEngine()
         transcribe = model.return_value.transcribe
-        transcribe.return_value = ([], SimpleNamespace(language="en", language_probability=0.98))
+        transcribe.return_value = (
+            [],
+            SimpleNamespace(duration_after_vad=1, language="en", language_probability=0.98),
+        )
         for language, expected in [("auto", None), ("id", "id"), ("en", "en")]:
             assert engine.initialize({"language": language})
-            engine.transcribe(np.zeros(16000))
+            engine.transcribe(np.ones(16000))
             assert transcribe.call_args.kwargs["language"] == expected
 
         assert engine.initialize({})
         for guess in ("en", "ru"):
             transcribe.reset_mock()
-            transcribe.return_value = ([], SimpleNamespace(language=guess, language_probability=0.37))
-            engine.transcribe(np.zeros(16000))
+            transcribe.return_value = (
+                [],
+                SimpleNamespace(duration_after_vad=1, language=guess, language_probability=0.37),
+            )
+            engine.transcribe(np.ones(16000))
             assert [c.kwargs["language"] for c in transcribe.call_args_list] == [None, "id"]
 
 
@@ -65,3 +71,33 @@ def test_prefer_installed_whisper_offline() -> None:
         assert FasterWhisperEngine().initialize({"model_size": "small"})
         assert model.call_args.args == (str(local),)
         assert model.call_args.kwargs["local_files_only"]
+
+
+def test_silence_and_non_speech_never_reach_commands() -> None:
+    from unittest.mock import patch
+
+    import numpy as np
+
+    from victor.engines.stt.faster_whisper import FasterWhisperEngine
+
+    with patch("faster_whisper.WhisperModel") as model:
+        engine = FasterWhisperEngine()
+        assert engine.initialize({})
+        decode = model.return_value.transcribe
+        segment = SimpleNamespace(text="Buka Discord", no_speech_prob=0.1)
+        info = SimpleNamespace(duration_after_vad=0, language="en", language_probability=0.33)
+        decode.return_value = ([segment], info)
+        assert not engine.transcribe(np.zeros(32000, dtype=np.float32))
+        decode.assert_not_called()
+        noise = np.random.default_rng(1).normal(0, 0.001, 32000).astype(np.float32)
+        assert not engine.transcribe(noise)
+        decode.assert_called_once()
+        assert decode.call_args.kwargs["vad_filter"]
+        assert not decode.call_args.kwargs.get("initial_prompt")
+
+        info.duration_after_vad = 1
+        info.language_probability = 0.95
+        segment.no_speech_prob = 0.9
+        assert not engine.transcribe(noise)
+        segment.no_speech_prob = 0.1
+        assert engine.transcribe(noise) == "Buka Discord"

@@ -44,3 +44,16 @@ def test_whisper_language_auto_and_overrides() -> None:
             assert engine.initialize({"language": language})
             engine.transcribe(np.zeros(16000))
             assert transcribe.call_args.kwargs["language"] == expected
+
+
+def test_prefer_installed_whisper_offline() -> None:
+    from unittest.mock import patch
+
+    from victor.engines.stt.faster_whisper import FasterWhisperEngine
+
+    local = Path.home() / ".local/share/victor/whisper-small"
+    local.mkdir(parents=True, exist_ok=True)
+    with patch("faster_whisper.WhisperModel") as model:
+        assert FasterWhisperEngine().initialize({"model_size": "small"})
+        assert model.call_args.args == (str(local),)
+        assert model.call_args.kwargs["local_files_only"]

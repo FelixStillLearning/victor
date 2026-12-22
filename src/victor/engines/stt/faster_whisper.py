@@ -1,5 +1,6 @@
 """Faster-Whisper CTranslate2 transcription engine."""
 
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 import numpy as np
@@ -17,6 +18,9 @@ class FasterWhisperEngine(STTEngine):
     def initialize(self, config: Dict[str, Any]) -> bool:
         self.language = config.get("language", "auto")
         model_size = config.get("model_size", "small")
+        local_model = Path.home() / ".local/share/victor/whisper-small"
+        if model_size == "small" and local_model.is_dir():
+            model_size = str(local_model)
         device = config.get("device", "cpu")
         compute_type = config.get("compute_type", "int8")
         threads = config.get("threads", 8)
@@ -25,7 +29,11 @@ class FasterWhisperEngine(STTEngine):
             from faster_whisper import WhisperModel
 
             self.model = WhisperModel(
-                model_size, device=device, compute_type=compute_type, cpu_threads=threads
+                model_size,
+                device=device,
+                compute_type=compute_type,
+                cpu_threads=threads,
+                local_files_only=True,
             )
             return True
         except Exception as err:

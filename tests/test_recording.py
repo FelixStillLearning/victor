@@ -27,3 +27,20 @@ def test_no_speech_or_interrupted_recording_is_discarded() -> None:
 
 def test_continuous_noise_is_bounded() -> None:
     assert record_utterance(repeat(VOICE), VOICE.__eq__) == VOICE * 100
+
+
+def test_whisper_language_auto_and_overrides() -> None:
+    from unittest.mock import patch
+
+    import numpy as np
+
+    from victor.engines.stt.faster_whisper import FasterWhisperEngine
+
+    with patch("faster_whisper.WhisperModel") as model:
+        engine = FasterWhisperEngine()
+        transcribe = model.return_value.transcribe
+        transcribe.return_value = ([], None)
+        for language, expected in [("auto", None), ("id", "id"), ("en", "en")]:
+            assert engine.initialize({"language": language})
+            engine.transcribe(np.zeros(16000))
+            assert transcribe.call_args.kwargs["language"] == expected

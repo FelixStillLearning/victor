@@ -81,3 +81,17 @@ def test_history_plugin() -> None:
     # Recall inquiry
     recall = p.handle("tadi aku tanya apa?", {})
     assert recall is not None
+
+
+def test_notes_creates_daily_and_reports_write_failure() -> None:
+    from datetime import date
+    from pathlib import Path
+    from unittest.mock import patch
+
+    notes = NotesPlugin()
+    notes.setup({})
+    assert notes.handle("note call Alex", {}) == "Noted, sir."
+    path = Path.home() / "FELIXRDEV/Daily" / f"{date.today()}.md"
+    assert "call alex" in path.read_text()
+    with patch.object(Path, "open", side_effect=PermissionError):
+        assert "could not" in str(notes.handle("catat besok", {}))

@@ -12,8 +12,10 @@ class FasterWhisperEngine(STTEngine):
 
     def __init__(self) -> None:
         self.model = None
+        self.language = "auto"
 
     def initialize(self, config: Dict[str, Any]) -> bool:
+        self.language = config.get("language", "auto")
         model_size = config.get("model_size", "small")
         device = config.get("device", "cpu")
         compute_type = config.get("compute_type", "int8")
@@ -34,11 +36,13 @@ class FasterWhisperEngine(STTEngine):
         if self.model is None:
             return ""
         try:
+            language = language or self.language
             segments, _ = self.model.transcribe(
                 audio_data,
                 language=None if language in (None, "auto") else language,
                 beam_size=1,
-                initial_prompt="Hey Victor. Buka aplikasi, catat, putar lagu.",
+                condition_on_previous_text=False,
+                initial_prompt="Hey Jarvis. Buka Discord, catat, putar lagu, pindah ke workspace. Open Spotify, next song.",
             )
             return " ".join(s.text for s in segments).strip()
         except Exception:

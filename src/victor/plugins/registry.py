@@ -52,6 +52,12 @@ class PluginRegistry:
             try:
                 response = plugin.handle(intent, ctx)
                 if response is not None:
+                    ctx["response"] = response
+                    history = self.plugins.get("history")
+                    if history is not None:
+                        log_command = getattr(history, "_log_command", None)
+                        if callable(log_command):
+                            log_command(intent, response)
                     return response
             except Exception as err:
                 logger.error(f"Unhandled exception in plugin '{name}' during dispatch: {err}")

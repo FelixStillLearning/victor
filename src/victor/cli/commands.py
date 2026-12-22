@@ -294,7 +294,9 @@ def cmd_listen() -> None:
     ensure_state_dir()
     with listener_signal() as requested:
         while True:
-            with closing(microphone()) as chunks:
+            ignore_listen_off = requested.is_set()
+            mic_kwargs = {"ignore_listen_off": True} if ignore_listen_off else {}
+            with closing(microphone(**mic_kwargs)) as chunks:
                 if not followup:
                     for chunk in chunks:
                         if (
@@ -318,8 +320,14 @@ def cmd_listen() -> None:
             if audio:
                 notify_island(island, "think")
                 transcription = transcribe(audio)
-                if transcription and speak(router.route(transcription), tts):
-                    followup = cfg.get("conversation.followup_seconds", 6)
+                if transcription:
+                    response = router.route(transcription)
+                    if speak(response, tts):
+                        time.sleep(0.25)
+                        followup = cfg.get("conversation.followup_seconds", 6)
+                        if router.confirmed_action is not None:
+                            threading.Timer(2.0, router.confirmed_action).start()
+                            router.confirmed_action = None
             if not followup:
                 router.pending_confirmation = None
             notify_island(island, "idle")

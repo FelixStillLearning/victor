@@ -26,7 +26,9 @@ def mic_busy(own_pid: int | None) -> bool:
             o
             for o in outputs
             if not o.get("corked")
-            and (own_pid is None or str(o["properties"].get("application.process.id")) != str(own_pid))
+            and (
+                own_pid is None or str(o.get("properties", {}).get("application.process.id")) != str(own_pid)
+            )
         ]
         if not other:
             return False
@@ -36,9 +38,9 @@ def mic_busy(own_pid: int | None) -> bool:
         return True
 
 
-def microphone() -> Generator[bytes, None, None]:
+def microphone(ignore_listen_off: bool = False) -> Generator[bytes, None, None]:
     """End the stream on interruption so no queued speech survives a pause."""
-    if LISTEN_OFF_FLAG.exists() or is_speaking() or mic_busy(None):
+    if (not ignore_listen_off and LISTEN_OFF_FLAG.exists()) or is_speaking() or mic_busy(None):
         return
     rec = subprocess.Popen(
         ["parec", "--raw", "--rate=16000", "--channels=1", "--format=s16le", "--latency-msec=80"],

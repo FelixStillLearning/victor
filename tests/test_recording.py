@@ -93,7 +93,7 @@ def test_silence_and_non_speech_never_reach_commands() -> None:
         assert not engine.transcribe(noise)
         decode.assert_called_once()
         assert decode.call_args.kwargs["vad_filter"]
-        assert not decode.call_args.kwargs.get("initial_prompt")
+        assert "Bahasa Indonesia" in decode.call_args.kwargs["initial_prompt"]
 
         info.duration_after_vad = 1
         info.language_probability = 0.95
@@ -101,3 +101,12 @@ def test_silence_and_non_speech_never_reach_commands() -> None:
         assert not engine.transcribe(noise)
         segment.no_speech_prob = 0.1
         assert engine.transcribe(noise) == "Buka Discord"
+
+        decode.return_value = (
+            [
+                SimpleNamespace(text="jam berapa", no_speech_prob=0.1),
+                SimpleNamespace(text="", no_speech_prob=0.7),
+            ],
+            SimpleNamespace(duration_after_vad=1, language="id", language_probability=0.9),
+        )
+        assert engine.transcribe(noise) == "jam berapa"

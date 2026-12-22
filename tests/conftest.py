@@ -1,6 +1,8 @@
 """Pytest fixtures. Every test runs cut off from the real desktop, vault, audio devices and network."""
 
+import atexit
 import os
+import shutil
 import subprocess
 import tempfile
 import urllib.request
@@ -13,6 +15,7 @@ import pytest
 # Must happen before victor is imported: its modules resolve these paths at import time.
 # PATH stays empty for the whole session, so a stray timer firing after a test still cannot find systemctl.
 _sandbox = Path(tempfile.mkdtemp(prefix="victor-tests-"))
+atexit.register(shutil.rmtree, _sandbox, True)
 for _var, _name in {
     "HOME": "home",
     "XDG_RUNTIME_DIR": "run",
@@ -22,6 +25,7 @@ for _var, _name in {
 }.items():
     (_sandbox / _name).mkdir()
     os.environ[_var] = str(_sandbox / _name)
+os.chdir(_sandbox)
 
 from victor.engines.llm.base import LLMEngine  # noqa: E402
 from victor.plugins.base import VictorPlugin  # noqa: E402

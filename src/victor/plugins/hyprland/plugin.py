@@ -10,6 +10,8 @@ from typing import Any, Dict, List, Optional
 from victor.core.persona import NUMBERS_MAP
 from victor.plugins.base import VictorPlugin
 
+NUMBER_WORDS = {word for word in NUMBERS_MAP if word not in {"a", "an", "se"}}
+
 APPS_MAP: Dict[str, List[str]] = {
     r"discord|di ?skor|diskor|disc ord": ["discord"],
     r"spotify|music|musik|lagu": ["spotify"],
@@ -52,7 +54,7 @@ class HyprlandPlugin(VictorPlugin):
         t = intent.lower().strip(" .!?")
 
         # Workspace switching: "pindah ke workspace 3", "workspace two"
-        words_pattern = "|".join(sorted(map(re.escape, NUMBERS_MAP.keys()), key=len, reverse=True))
+        words_pattern = "|".join(sorted(map(re.escape, NUMBER_WORDS), key=len, reverse=True))
         m = re.search(
             rf"\b(?:workspace|work space|ruang kerja|desktop)\s+(?:nomor\s+|number\s+)?(\d+|{words_pattern})\b",
             t,
@@ -76,9 +78,9 @@ class HyprlandPlugin(VictorPlugin):
             return "Closed, sir." if closed else f"I see no {target} open, sir."
 
         # Open application or website
-        m = re.search(r"\b(open|launch|start|buka|bukain|jalankan)\b\s+(.+)", t)
+        m = re.match(r"(?:tolong\s+|please\s+)?(?:open|launch|start|buka|bukain|jalankan)\s+(.+)", t)
         if m:
-            target = m.group(2).strip()
+            target = m.group(1).strip()
             for pattern, cmd in APPS_MAP.items():
                 if re.search(rf"\b({pattern})\b", target):
                     subprocess.Popen(
@@ -96,12 +98,18 @@ class HyprlandPlugin(VictorPlugin):
                     return "Opening it now, sir."
 
         # Screenshot capture
-        if re.search(r"\b(screenshot|screen ?sh[oa]+t|skrin ?s[hy]?[uo]+t|tangkap(an)? layar|ss layar)\b", t):
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:take a |ambil )?(?:screenshot|screen ?sh[oa]+t|skrin ?s[hy]?[uo]+t|tangkap(?:an)? layar|ss layar)",
+            t,
+        ):
             threading.Thread(target=self._capture_screenshot, daemon=True).start()
             return "Screenshot captured, sir."
 
         # New wallpaper
-        if re.search(r"\b(wallpaper|wall ?paper|latar)\b", t):
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:change (?:the )?wallpaper|new wallpaper|ganti (?:wall)?paper|wallpaper baru)",
+            t,
+        ):
             subprocess.Popen(
                 ["qs", "-c", "ii", "ipc", "call", "wallpaperSelector", "random"],
                 stdout=subprocess.DEVNULL,
@@ -111,7 +119,10 @@ class HyprlandPlugin(VictorPlugin):
             return "A new wallpaper, sir."
 
         # Lock screen
-        if re.search(r"\b(lock|kunci)\b", t):
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:lock(?: the (?:screen|workstation))?|kunci(?: layar)?|kunci perangkat)",
+            t,
+        ):
             threading.Timer(2.5, self._lock_workstation).start()
             return "Locking the workstation, sir."
 

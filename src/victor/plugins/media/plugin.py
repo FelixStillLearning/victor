@@ -30,8 +30,9 @@ class MediaPlugin(VictorPlugin):
         t = intent.lower().strip(" .!?")
 
         # Play specific track on Spotify
-        m = re.search(
-            r"\b(putar|puterin|play|mainkan|setel|setelin)\b\s+(?:(?:lagu|song|the song)\s+)?(.+)", t
+        m = re.match(
+            r"(?:tolong\s+|please\s+)?(?:putar|puterin|play|mainkan|setel|setelin)\s+(?:(?:lagu|song|the song)\s+)?(.+)",
+            t,
         )
         if (
             m
@@ -40,7 +41,7 @@ class MediaPlugin(VictorPlugin):
             )
             and not re.search(r"\b(next|previous|berikutnya|sebelumnya|selanjutnya)\b", t)
         ):
-            query = re.sub(r"\b(di|on|in) spotify\b", "", m.group(2)).strip()
+            query = re.sub(r"\b(di|on|in) spotify\b", "", m.group(1)).strip()
             uri, name = self._search_spotify(query)
             threading.Thread(
                 target=self._open_spotify_uri, args=(uri or f"spotify:search:{query}",), daemon=True
@@ -48,16 +49,25 @@ class MediaPlugin(VictorPlugin):
             return f"Playing {name}, sir." if uri else f"Searching Spotify for {query}, sir."
 
         # Navigation controls
-        if re.search(r"\b(next|skip|berikutnya|selanjutnya|ganti lagu)\b", t):
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:next(?: track)?|skip|berikutnya|selanjutnya|ganti lagu)", t
+        ):
             self._mpris_action("next")
             return "Next track, sir."
-        if re.search(r"\b(previous|sebelumnya)\b", t):
+        if re.fullmatch(r"(?:please\s+|tolong\s+)?(?:previous(?: track)?|sebelumnya)", t):
             self._mpris_action("previous")
             return "Previous track, sir."
-        if re.search(r"\b(pause|stop|jeda|hentikan)\b", t):
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:pause|stop|jeda)(?:\s+(?:lagu|musik|music|the music))?|"
+            r"(?:tolong\s+|please\s+)?hentikan(?:\s+(?:lagu|musik|music|the music))?",
+            t,
+        ):
             self._mpris_action("pause")
             return "Paused, sir."
-        if re.search(r"\b(play|resume|putar|puterin|lanjutkan)\b", t):
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:play|resume|putar|puterin|lanjutkan)(?:\s+(?:lagu|musik|music|the music))?",
+            t,
+        ):
             self._mpris_action("play")
             return "Playing, sir."
 

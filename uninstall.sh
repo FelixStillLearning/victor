@@ -6,6 +6,9 @@ PREFIX="${HOME}/.local"
 BIN_FILE="${PREFIX}/bin/victor"
 CONFIG_DIR="${HOME}/.config/victor"
 STATE_DIR="${HOME}/.local/state/victor"
+SYSTEMD_DIR="${HOME}/.config/systemd/user"
+MODEL_DIR="${HOME}/.local/share/victor"
+PIPER_DIR="${HOME}/.local/share/piper"
 
 echo "V.I.C.T.O.R. Uninstaller"
 echo "========================"
@@ -18,6 +21,11 @@ fi
 if [ -d "$STATE_DIR" ]; then
     echo "Cleaning state directory ${STATE_DIR}..."
     rm -rf "$STATE_DIR"
+fi
+
+if [ -f "$SYSTEMD_DIR/victor.service" ]; then
+    echo "Removing ${SYSTEMD_DIR}/victor.service..."
+    rm -f "$SYSTEMD_DIR/victor.service"
 fi
 
 echo ""

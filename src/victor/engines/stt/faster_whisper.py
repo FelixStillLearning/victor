@@ -33,7 +33,7 @@ class FasterWhisperEngine(STTEngine):
                 device=device,
                 compute_type=compute_type,
                 cpu_threads=threads,
-                local_files_only=True,
+                local_files_only=model_size == str(local_model) or model_size == "small",
             )
             return True
         except Exception as err:
@@ -50,9 +50,7 @@ class FasterWhisperEngine(STTEngine):
                 language=None if language in (None, "auto") else language,
                 beam_size=1,
                 condition_on_previous_text=False,
-                initial_prompt="Bahasa Indonesia. Waktu, jam, berapa, sekarang."
-                if language == "id"
-                else None,
+                initial_prompt="Bahasa Indonesia. Waktu, jam, berapa, sekarang.",
                 vad_filter=True,
                 vad_parameters={"min_speech_duration_ms": 96},
             )
@@ -62,13 +60,13 @@ class FasterWhisperEngine(STTEngine):
             if (
                 language == "auto"
                 and info.language != "id"
-                and (info.language != "en" or info.language_probability < 0.5)
+                and (info.language != "en" or info.language_probability < 0.75)
             ):
                 return self.transcribe(audio_data, language="id")
             words = []
             for segment in segments:
                 if segment.no_speech_prob >= 0.6:
-                    return ""
+                    continue
                 words.append(segment.text)
             return " ".join(words).strip()
         except Exception:

@@ -117,3 +117,23 @@ def test_desktop_actions_without_legacy_shell(system: FakeSystem) -> None:
         ["playerctl", "pause"],
         ["xdg-open", "spotify:track:123"],
     ]
+
+
+def test_non_destructive_text_does_not_trigger_desktop_actions(system: FakeSystem) -> None:
+    reg = PluginRegistry()
+    for plugin_type in (HyprlandPlugin, MediaPlugin, NotesPlugin, TasksPlugin):
+        reg.register(plugin_type(), {})
+
+    for text in (
+        "catat beli kunci rumah",
+        "explain mutex lock",
+        "catat latar belakang skripsi bab satu",
+        "tambah tugas cek screenshot error",
+        "catat buka github besok",
+        "tambah tugas baca buku next week",
+        "how do I stop nginx",
+        "workspace a",
+    ):
+        reg.dispatch(text)
+
+    assert system.calls == []

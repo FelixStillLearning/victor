@@ -24,6 +24,9 @@ language = "auto"
 device = "cpu"
 compute_type = "int8"
 threads = 8
+# Whisper lifecycle: "true" keeps the model warm in the listener process (lower latency,
+# higher RAM); "false" reloads it per turn (higher latency, lower idle/native memory).
+keep_model_loaded = false
 
 [engines.piper]
 voice_model = "~/.local/share/piper/voices/jarvis-high.onnx"

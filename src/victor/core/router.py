@@ -1,7 +1,6 @@
 """Core Intent Router and conversational coordinator."""
 
 import re
-import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -20,7 +19,8 @@ class IntentRouter:
     def __init__(self, registry: Optional[PluginRegistry] = None, llm: Optional[LLMEngine] = None) -> None:
         self.registry = registry or get_registry()
         self.llm = llm
-        self.pending_confirmation: Optional[Tuple[str, Callable[[], object]]] = None
+        self.pending_confirmation: Optional[Tuple[str, Callable[[], object], float]] = None
+        self.confirmed_action: Optional[Callable[[], object]] = None
         self.conversation_history: List[Tuple[str, str]] = []
         self.system_prompt = format_system_prompt()
 
@@ -31,10 +31,12 @@ class IntentRouter:
 
         # 1. Evaluate pending confirmation (e.g., shutdown, reboot)
         if self.pending_confirmation:
-            msg, action = self.pending_confirmation
+            msg, action, expires_at = self.pending_confirmation
             self.pending_confirmation = None
+            if time.monotonic() >= expires_at:
+                return "The confirmation window has expired, sir."
             if YES_PATTERNS.fullmatch(cleaned):
-                threading.Timer(2.0, action).start()
+                self.confirmed_action = action
                 return msg
             return "Very well, sir. Action cancelled."
 
@@ -45,8 +47,10 @@ class IntentRouter:
             return "Very well, sir."
 
         # 2. Check for destructive system power commands requiring confirmation
-        if re.search(
-            r"\b(shut ?down|power off|matikan (laptop|komputer|pc)|matiin (laptop|komputer|pc))\b",
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:shut ?down(?: the (?:laptop|computer|pc|workstation))?|"
+            r"power off(?: the (?:laptop|computer|pc|workstation))?|"
+            r"(?:matikan|matiin)\s+(?:laptop|komputer|pc))",
             cleaned,
             re.I,
         ):
@@ -55,13 +59,22 @@ class IntentRouter:
             self.pending_confirmation = (
                 "Shutting down, sir.",
                 lambda: subprocess.run(["systemctl", "poweroff"]),
+                time.monotonic() + 10.0,
             )
             return "Shall I shut down the workstation, sir?"
 
-        if re.search(r"\b(restart|reboot|mulai ulang)\b", cleaned, re.I):
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:restart|reboot|mulai ulang)(?:\s+(?:the\s+)?(?:workstation|laptop|komputer|pc))?",
+            cleaned,
+            re.I,
+        ):
             import subprocess
 
-            self.pending_confirmation = ("Restarting, sir.", lambda: subprocess.run(["systemctl", "reboot"]))
+            self.pending_confirmation = (
+                "Restarting, sir.",
+                lambda: subprocess.run(["systemctl", "reboot"]),
+                time.monotonic() + 10.0,
+            )
             return "Shall I restart the workstation, sir?"
 
         # 3. Time query

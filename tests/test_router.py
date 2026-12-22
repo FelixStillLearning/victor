@@ -53,15 +53,30 @@ def test_router_llm_fallback(mock_llm: MockLLMEngine) -> None:
 
 
 def test_power_requires_standalone_confirmation(test_registry: PluginRegistry) -> None:
-    from unittest.mock import patch
-
     router = IntentRouter(registry=test_registry)
-    with patch("threading.Timer") as timer:
-        for request in ("restart", "matikan laptop"):
-            assert router.route(request).startswith("Shall I")
-            assert "cancelled" in router.route("Okay, what time is it?")
-            timer.assert_not_called()
-            assert router.route(request).startswith("Shall I")
-            router.route("Iya.")
-            timer.return_value.start.assert_called_once()
-            timer.reset_mock()
+    for request in ("restart", "matikan laptop"):
+        assert router.route(request).startswith("Shall I")
+        assert "cancelled" in router.route("Okay, what time is it?")
+        assert router.route(request).startswith("Shall I")
+        assert "sir" in router.route("Iya.")
+        assert router.confirmed_action is not None
+        router.confirmed_action = None
+
+
+def test_restart_only_accepts_standalone_phrase(test_registry: PluginRegistry) -> None:
+    router = IntentRouter(registry=test_registry)
+    assert "restart the workstation" not in router.route("tolong restart spotify").lower()
+    assert router.pending_confirmation is None
+    assert "restart the workstation" not in router.route("catat restart spotify").lower()
+
+
+def test_reboot_confirmation_expires(test_registry: PluginRegistry) -> None:
+    router = IntentRouter(registry=test_registry)
+    router.route("reboot")
+    assert router.pending_confirmation is not None
+    router.pending_confirmation = (
+        router.pending_confirmation[0],
+        router.pending_confirmation[1],
+        0.0,
+    )
+    assert "expired" in router.route("iya").lower()

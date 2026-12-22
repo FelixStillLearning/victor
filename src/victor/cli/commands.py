@@ -309,4 +309,6 @@ def cmd_listen() -> None:
                 if transcription:
                     speak(router.route(transcription), tts)
                     followup = cfg.get("conversation.followup_seconds", 6)
+            if not followup:
+                router.pending_confirmation = None
             notify_island(island, "idle")

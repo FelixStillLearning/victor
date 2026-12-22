@@ -6,6 +6,9 @@ name = "Felix"
 honorific = "sir"
 persona = "butler"
 
+[conversation]
+followup_seconds = 6
+
 [location]
 city = "Jakarta"
 

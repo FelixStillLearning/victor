@@ -33,9 +33,7 @@ class IntentRouter:
         if self.pending_confirmation:
             msg, action = self.pending_confirmation
             self.pending_confirmation = None
-            if YES_PATTERNS.search(cleaned) and not re.search(
-                r"\b(no|nggak|gak|ga|tidak|jangan)\b", cleaned, re.I
-            ):
+            if YES_PATTERNS.fullmatch(cleaned):
                 threading.Timer(2.0, action).start()
                 return msg
             return "Very well, sir. Action cancelled."

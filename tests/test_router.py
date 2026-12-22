@@ -50,3 +50,18 @@ def test_router_llm_fallback(mock_llm: MockLLMEngine) -> None:
 
     res = router.route("Victor, tell me the capital of France")
     assert res == "The capital of France is Paris, sir."
+
+
+def test_power_requires_standalone_confirmation(test_registry: PluginRegistry) -> None:
+    from unittest.mock import patch
+
+    router = IntentRouter(registry=test_registry)
+    with patch("threading.Timer") as timer:
+        for request in ("restart", "matikan laptop"):
+            assert router.route(request).startswith("Shall I")
+            assert "cancelled" in router.route("Okay, what time is it?")
+            timer.assert_not_called()
+            assert router.route(request).startswith("Shall I")
+            router.route("Iya.")
+            timer.return_value.start.assert_called_once()
+            timer.reset_mock()

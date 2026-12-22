@@ -49,3 +49,40 @@ def test_ask_signals_running_listener_only() -> None:
             signal.raise_signal(signal.SIGUSR1)
             assert requested.is_set()
         assert not LISTEN_PID_FILE.exists()
+
+
+def test_followup_reopens_mic_after_playback_and_times_out() -> None:
+    from collections.abc import Iterator
+
+    import pytest
+
+    active = False
+
+    def stream() -> Iterator[bytes]:
+        nonlocal active
+        active = True
+        try:
+            while True:
+                yield bytes(2560)
+        finally:
+            active = False
+
+    def playback(*args: object) -> None:
+        assert not active
+
+    router = Mock()
+    with (
+        patch.object(commands, "setup_runtime", return_value=(router, Mock())),
+        patch.object(commands, "microphone", side_effect=stream),
+        patch.object(commands, "OpenWakeWordEngine") as wake,
+        patch("openwakeword.vad.VAD"),
+        patch.object(commands, "FasterWhisperEngine"),
+        patch.object(commands, "speak", side_effect=playback) as say,
+        patch.object(commands, "record_utterance", side_effect=[bytes(2560), bytes(2560), b""]) as record,
+        pytest.raises(KeyboardInterrupt),
+    ):
+        wake.return_value.predict.side_effect = [1, KeyboardInterrupt]
+        commands.cmd_listen()
+    assert [c.kwargs["wait"] for c in record.call_args_list] == [4, 6, 6]
+    assert say.call_count == 2
+    assert router.pending_confirmation is None

@@ -1,5 +1,6 @@
 """Unit tests for plugin lifecycle and bundled plugins."""
 
+from tests.conftest import FakeSystem
 from victor.plugins.history import HistoryPlugin
 from victor.plugins.hyprland import HyprlandPlugin
 from victor.plugins.media import MediaPlugin
@@ -95,3 +96,24 @@ def test_notes_creates_daily_and_reports_write_failure() -> None:
     assert "call alex" in path.read_text()
     with patch.object(Path, "open", side_effect=PermissionError):
         assert "could not" in str(notes.handle("catat besok", {}))
+
+
+def test_desktop_actions_without_legacy_shell(system: FakeSystem) -> None:
+    desktop = HyprlandPlugin()
+    desktop.setup({})
+    desktop.handle("buka discord", {})
+    desktop.handle("open spotify", {})
+    desktop.handle("new wallpaper", {})
+    desktop._lock_workstation()
+    media = MediaPlugin()
+    media.setup({})
+    media.handle("jeda", {})
+    media._open_spotify_uri("spotify:track:123")
+    assert system.calls == [
+        ["discord"],
+        ["spotify"],
+        ["qs", "-c", "ii", "ipc", "call", "wallpaperSelector", "random"],
+        ["loginctl", "lock-session"],
+        ["playerctl", "pause"],
+        ["xdg-open", "spotify:track:123"],
+    ]

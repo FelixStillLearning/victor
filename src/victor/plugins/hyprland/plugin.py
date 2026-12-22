@@ -5,15 +5,14 @@ import re
 import subprocess
 import threading
 import time
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from victor.core.persona import NUMBERS_MAP
 from victor.plugins.base import VictorPlugin
 
 APPS_MAP: Dict[str, List[str]] = {
-    r"discord|di ?skor|diskor|disc ord": ["caelestia", "toggle", "communication"],
-    r"spotify|music|musik|lagu": ["caelestia", "toggle", "music"],
+    r"discord|di ?skor|diskor|disc ord": ["discord"],
+    r"spotify|music|musik|lagu": ["spotify"],
     r"browser|zen|internet": ["zen-browser"],
     r"vs ?code|visual studio|code|editor": ["code"],
     r"obsidian|notes?|catatan": ["obsidian"],
@@ -103,9 +102,8 @@ class HyprlandPlugin(VictorPlugin):
 
         # New wallpaper
         if re.search(r"\b(wallpaper|wall ?paper|latar)\b", t):
-            wallpapers_dir = Path.home() / "Pictures/wallpapers"
             subprocess.Popen(
-                ["caelestia", "wallpaper", "-r", str(wallpapers_dir)],
+                ["qs", "-c", "ii", "ipc", "call", "wallpaperSelector", "random"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
@@ -135,13 +133,11 @@ class HyprlandPlugin(VictorPlugin):
                 timeout=3,
             )
         time.sleep(0.8)
-        subprocess.run(["caelestia", "screenshot"], capture_output=True, timeout=15)
+        subprocess.run(["hyprshot", "-m", "output", "-m", "active"], capture_output=True, timeout=15)
 
     def _lock_workstation(self) -> None:
         """Invoke compositor screen locker."""
-        subprocess.run(
-            ["qs", "-c", "caelestia", "ipc", "call", "lock", "lock"], capture_output=True, timeout=5
-        )
+        subprocess.run(["loginctl", "lock-session"], capture_output=True, timeout=5)
 
     def _close_named_app(self, name: str) -> bool:
         """Locate window matching name and dispatch close signal."""

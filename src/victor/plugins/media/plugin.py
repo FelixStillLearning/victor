@@ -74,13 +74,7 @@ class MediaPlugin(VictorPlugin):
         return None
 
     def _mpris_action(self, action: str) -> None:
-        """Trigger MPRIS playback action via Quickshell or playerctl."""
-        try:
-            subprocess.run(
-                ["qs", "-c", "caelestia", "ipc", "call", "mpris", action], capture_output=True, timeout=2
-            )
-        except Exception:
-            subprocess.run(["playerctl", action], capture_output=True)
+        subprocess.run(["playerctl", action], capture_output=True, timeout=2)
 
     def _search_spotify(self, query: str) -> Tuple[Optional[str], Optional[str]]:
         """Query Spotify Web API for track URI and metadata."""
@@ -118,5 +112,5 @@ class MediaPlugin(VictorPlugin):
         return None, None
 
     def _open_spotify_uri(self, uri: str) -> None:
-        """Open Spotify URI via Caelestia or desktop opener."""
-        subprocess.run(["caelestia", "spotify", uri], capture_output=True)
+        """Open Spotify URI via the desktop opener."""
+        subprocess.run(["xdg-open", uri], capture_output=True)

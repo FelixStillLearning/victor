@@ -1,7 +1,9 @@
 """openWakeWord local detection engine implementation."""
 
 from typing import Any, Dict
+
 import numpy as np
+
 from victor.engines.wakeword.base import WakeWordEngine
 
 
@@ -15,7 +17,8 @@ class OpenWakeWordEngine(WakeWordEngine):
     def initialize(self, config: Dict[str, Any]) -> bool:
         self.target_model_name = config.get("model", "hey_jarvis")
         try:
-            from openwakeword.model import Model  # type: ignore
+            from openwakeword.model import Model
+
             self.model = Model(wakeword_models=[self.target_model_name], inference_framework="onnx")
             return True
         except Exception as err:
@@ -30,3 +33,7 @@ class OpenWakeWordEngine(WakeWordEngine):
             return float(prediction.get(self.target_model_name, 0.0))
         except Exception:
             return 0.0
+
+    def reset(self) -> None:
+        if self.model is not None:
+            self.model.reset()

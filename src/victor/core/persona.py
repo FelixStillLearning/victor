@@ -1,7 +1,7 @@
 """Persona definition and language normalization for V.I.C.T.O.R."""
 
 import re
-from typing import Dict, List, Set
+from typing import Dict, Set
 
 ACTIONS_GRAMMAR: str = """\
 open <discord | spotify | browser | vs code | obsidian | terminal | files | calculator>
@@ -43,23 +43,74 @@ Silently understand the intent without commenting on spelling or phonetic errors
 - Only if the request is not covered by any command, reply with a short conversational sentence in character."""
 
 COMMON_ID_WORDS: Set[str] = {
-    "yang", "adalah", "dan", "untuk", "dengan", "ini", "itu", "tidak",
-    "saya", "anda", "dari", "atau", "dalam", "bisa", "akan", "pada",
-    "juga", "kamu", "sebuah", "seperti"
+    "yang",
+    "adalah",
+    "dan",
+    "untuk",
+    "dengan",
+    "ini",
+    "itu",
+    "tidak",
+    "saya",
+    "anda",
+    "dari",
+    "atau",
+    "dalam",
+    "bisa",
+    "akan",
+    "pada",
+    "juga",
+    "kamu",
+    "sebuah",
+    "seperti",
 }
 
 NUMBERS_MAP: Dict[str, int] = {
-    "satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5, "enam": 6, "tujuh": 7, "delapan": 8,
-    "sembilan": 9, "sepuluh": 10, "sebelas": 11, "lima belas": 15, "dua puluh": 20, "tiga puluh": 30,
-    "empat puluh": 40, "empat puluh lima": 45, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30,
-    "forty five": 45, "a": 1, "an": 1, "se": 1
+    "satu": 1,
+    "dua": 2,
+    "tiga": 3,
+    "empat": 4,
+    "lima": 5,
+    "enam": 6,
+    "tujuh": 7,
+    "delapan": 8,
+    "sembilan": 9,
+    "sepuluh": 10,
+    "sebelas": 11,
+    "lima belas": 15,
+    "dua puluh": 20,
+    "tiga puluh": 30,
+    "empat puluh": 40,
+    "empat puluh lima": 45,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "fifteen": 15,
+    "twenty": 20,
+    "thirty": 30,
+    "forty five": 45,
+    "a": 1,
+    "an": 1,
+    "se": 1,
 }
 
 UNITS_MAP: Dict[str, int] = {
-    "detik": 1, "second": 1, "seconds": 1,
-    "menit": 60, "minute": 60, "minutes": 60,
-    "jam": 3600, "hour": 3600, "hours": 3600
+    "detik": 1,
+    "second": 1,
+    "seconds": 1,
+    "menit": 60,
+    "minute": 60,
+    "minutes": 60,
+    "jam": 3600,
+    "hour": 3600,
+    "hours": 3600,
 }
 
 

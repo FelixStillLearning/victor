@@ -6,6 +6,9 @@ name = "Felix"
 honorific = "sir"
 persona = "butler"
 
+[conversation]
+followup_seconds = 6
+
 [location]
 city = "Jakarta"
 
@@ -17,9 +20,13 @@ wakeword = "openwakeword"# Options: "openwakeword"
 
 [engines.faster_whisper]
 model_size = "small"
+language = "auto"
 device = "cpu"
 compute_type = "int8"
 threads = 8
+# Whisper lifecycle: "true" keeps the model warm in the listener process (lower latency,
+# higher RAM); "false" reloads it per turn (higher latency, lower idle/native memory).
+keep_model_loaded = false
 
 [engines.piper]
 voice_model = "~/.local/share/piper/voices/jarvis-high.onnx"
@@ -57,8 +64,8 @@ enabled = [
 ]
 
 [plugins.hyprland]
-enable_dynamic_island = true
-dynamic_island_component = "jarvis-island"
+enable_dynamic_island = false
+dynamic_island_component = "victor-island"
 
 [plugins.media]
 spotify_client_id = ""
@@ -68,8 +75,8 @@ spotify_client_secret = ""
 api_token = ""
 
 [plugins.notes.obsidian]
-vault_path = ""
-daily_notes_dir = "Daily Notes"
+vault_path = "~/Documents/Obsidian"
+daily_notes_dir = "Daily"
 
 [plugins.phone.kdeconnect]
 device_name = ""
@@ -78,7 +85,7 @@ auto_ring_on_find = true
 [plugins.vision]
 backend = "atspi"
 fallback_screenshot = true
-screenshot_tool = "caelestia"
+screenshot_tool = "grim"
 
 [system_watch]
 check_interval_seconds = 5

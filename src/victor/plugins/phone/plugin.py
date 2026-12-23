@@ -33,8 +33,9 @@ class PhonePlugin(VictorPlugin):
     def _find_connected_phone(self) -> Tuple[Optional[str], Optional[str]]:
         """Identify first connected KDE Connect mobile node."""
         try:
-            out = subprocess.run(["kdeconnect-cli", "-a", "--id-name-only"],
-                                 capture_output=True, text=True, timeout=5).stdout.strip()
+            out = subprocess.run(
+                ["kdeconnect-cli", "-a", "--id-name-only"], capture_output=True, text=True, timeout=5
+            ).stdout.strip()
             lines = out.splitlines()
             if lines and " " in lines[0]:
                 parts = lines[0].split(" ", 1)

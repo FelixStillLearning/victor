@@ -54,3 +54,6 @@ state/
 
 # User configurations containing sensitive tokens
 config/config.toml
+
+# Dependency lockfile must be tracked
+!uv.lock

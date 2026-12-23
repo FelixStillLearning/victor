@@ -27,7 +27,8 @@ class PiperTTSEngine(TTSEngine):
             return False
 
         try:
-            from piper import PiperVoice  # type: ignore
+            from piper import PiperVoice
+
             self._piper_voice = PiperVoice.load(str(self.voice_model_path))
             return True
         except Exception:
@@ -53,11 +54,18 @@ class PiperTTSEngine(TTSEngine):
                 return apply_audio_filter(raw_wav, output_path, self.audio_filter)
             else:
                 import shutil
+
                 shutil.copyfile(raw_wav, output_path)
                 return True
 
     def _cli_synthesize(self, text: str, raw_wav: str) -> None:
         """Fallback synthesis using piper binary."""
         piper_bin = Path.home() / ".local/share/piper/venv/bin/piper"
-        cmd = [str(piper_bin) if piper_bin.exists() else "piper", "-m", str(self.voice_model_path), "-f", raw_wav]
+        cmd = [
+            str(piper_bin) if piper_bin.exists() else "piper",
+            "-m",
+            str(self.voice_model_path),
+            "-f",
+            raw_wav,
+        ]
         subprocess.run(cmd, input=text.encode(), check=True, stderr=subprocess.DEVNULL)

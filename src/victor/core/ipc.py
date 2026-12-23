@@ -4,7 +4,7 @@ import fcntl
 import os
 import subprocess
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Optional
 
 RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
 LOCK_FILE = RUNTIME_DIR / "victor.lock"
@@ -20,8 +20,10 @@ def ensure_state_dir() -> Path:
     return STATE_DIR
 
 
-def notify_island(component: str, *args: Sequence[str]) -> bool:
+def notify_island(component: str, *args: object) -> bool:
     """Send an IPC command to Quickshell dynamic island."""
+    if not component:
+        return False
     try:
         cmd = ["qs", "-c", component, "ipc", "call", "island"] + [str(a) for a in args]
         subprocess.run(cmd, capture_output=True, timeout=3)
@@ -46,7 +48,7 @@ class SpeakingLock:
         fcntl.flock(self._fd, fcntl.LOCK_EX)
         SPEAKING_FLAG.touch()
 
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+    def __exit__(self, *exc: object) -> None:
         try:
             SPEAKING_FLAG.unlink(missing_ok=True)
         finally:

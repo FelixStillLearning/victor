@@ -1,5 +1,6 @@
 """Subcommand execution handlers for V.I.C.T.O.R. CLI."""
 
+import fcntl
 import json
 import os
 import signal
@@ -8,7 +9,10 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Optional, Tuple
@@ -21,49 +25,50 @@ from victor.core.ipc import (
     ensure_state_dir,
     notify_island,
 )
-from victor.core.persona import NUMBERS_MAP
 from victor.core.router import IntentRouter
 from victor.core.watcher import SystemWatcher
+from victor.engines.llm.base import LLMEngine
 from victor.engines.llm.claude_cli import ClaudeCLIEngine
 from victor.engines.llm.ollama import OllamaEngine
-from victor.engines.stt.faster_whisper import FasterWhisperEngine
+from victor.engines.stt.recording import microphone, record_utterance
 from victor.engines.tts.audio_effects import calculate_envelope
 from victor.engines.tts.piper import PiperTTSEngine
 from victor.engines.wakeword.openwakeword import OpenWakeWordEngine
+from victor.plugins.base import VictorPlugin
 from victor.plugins.clipboard import ClipboardPlugin
 from victor.plugins.history import HistoryPlugin
 from victor.plugins.hyprland import HyprlandPlugin
 from victor.plugins.media import MediaPlugin
 from victor.plugins.notes import NotesPlugin
 from victor.plugins.phone import PhonePlugin
-from victor.plugins.registry import get_registry
+from victor.plugins.registry import PluginRegistry
 from victor.plugins.tasks import TasksPlugin
 from victor.plugins.vision import VisionPlugin
+
+BUNDLED: tuple[type[VictorPlugin], ...] = (
+    HyprlandPlugin,
+    MediaPlugin,
+    TasksPlugin,
+    NotesPlugin,
+    PhonePlugin,
+    VisionPlugin,
+    ClipboardPlugin,
+    HistoryPlugin,
+)
 
 
 def setup_runtime() -> Tuple[IntentRouter, PiperTTSEngine]:
     """Assemble engines, registry, and intent router from active configuration."""
     cfg = get_config()
-    reg = get_registry()
-
-    # Initialize bundled plugins
-    plugins = [
-        HyprlandPlugin(),
-        MediaPlugin(),
-        TasksPlugin(),
-        NotesPlugin(),
-        PhonePlugin(),
-        VisionPlugin(),
-        ClipboardPlugin(),
-        HistoryPlugin(),
-    ]
-    for p in plugins:
-        p_cfg = cfg.get(f"plugins.{p.name}", {})
-        reg.register(p, p_cfg)
+    reg = PluginRegistry()
+    enabled_plugins = cfg.get("plugins.enabled", [p.name for p in BUNDLED])
+    for plugin in BUNDLED:
+        if plugin.name in enabled_plugins:
+            reg.register(plugin(), cfg.get(f"plugins.{plugin.name}", {}))
 
     # Initialize LLM engine
     llm_type = cfg.get("engines.llm", "claude_cli")
-    llm_engine = None
+    llm_engine: LLMEngine
     if llm_type == "ollama":
         llm_engine = OllamaEngine()
         llm_engine.initialize(cfg.get("engines.ollama", {}))
@@ -80,10 +85,10 @@ def setup_runtime() -> Tuple[IntentRouter, PiperTTSEngine]:
     return router, tts
 
 
-def speak(text: str, tts: Optional[PiperTTSEngine] = None) -> None:
+def speak(text: str, tts: Optional[PiperTTSEngine] = None) -> bool:
     """Synthesize and vocalize a spoken sentence synchronously."""
     if not text.strip():
-        return
+        return False
     cfg = get_config()
     engine = tts
     if engine is None:
@@ -94,11 +99,14 @@ def speak(text: str, tts: Optional[PiperTTSEngine] = None) -> None:
         wav_path = f"{tmp_dir}/out.wav"
         if engine.synthesize_to_file(text, wav_path):
             with SpeakingLock():
-                env, duration_ms = calculate_envelope(wav_path)
-                island_component = cfg.get("plugins.hyprland.dynamic_island_component", "jarvis-island")
-                if env:
-                    notify_island(island_component, "speak", text, ",".join(map(str, env)), duration_ms)
-                subprocess.run(["pw-play", wav_path], check=False)
+                if cfg.island_component:
+                    env, duration_ms = calculate_envelope(wav_path)
+                    if env:
+                        notify_island(
+                            cfg.island_component, "speak", text, ",".join(map(str, env)), duration_ms
+                        )
+                return subprocess.run(["pw-play", wav_path], check=False).returncode == 0
+        return False
 
 
 def speak_async(text: str) -> None:
@@ -137,9 +145,13 @@ def cmd_greet() -> None:
     lines = [f"Good {part}, {user_name}. All systems are online."]
     if city:
         try:
-            with urllib.request.urlopen(f"https://wttr.in/{urllib.request.quote(city)}?format=j1", timeout=3) as r:
+            with urllib.request.urlopen(
+                f"https://wttr.in/{urllib.parse.quote(city)}?format=j1", timeout=3
+            ) as r:
                 cur = json.load(r)["current_condition"][0]
-                lines.append(f"It is {cur['temp_C']} degrees outside, {cur['weatherDesc'][0]['value'].strip().lower()}.")
+                lines.append(
+                    f"It is {cur['temp_C']} degrees outside, {cur['weatherDesc'][0]['value'].strip().lower()}."
+                )
         except Exception:
             pass
 
@@ -164,7 +176,9 @@ def cmd_brief() -> None:
 def cmd_done(status: str, pid: str, command_line: str) -> None:
     """Execute 'victor done <status> <pid> <cmd>' invoked by terminal shell hooks."""
     try:
-        active_pid = json.loads(subprocess.run(["hyprctl", "activewindow", "-j"], capture_output=True, text=True).stdout or "{}").get("pid")
+        active_pid = json.loads(
+            subprocess.run(["hyprctl", "activewindow", "-j"], capture_output=True, text=True).stdout or "{}"
+        ).get("pid")
     except Exception:
         active_pid = None
 
@@ -199,15 +213,40 @@ def cmd_toggle() -> None:
         speak("Listening disabled, sir.")
 
 
-def cmd_ask() -> None:
-    """Trigger single-shot listening without hotword."""
-    if LISTEN_PID_FILE.exists():
+@contextmanager
+def listener_signal() -> Iterator[threading.Event]:
+    requested = threading.Event()
+    with LISTEN_PID_FILE.open("a+") as pid_file:
         try:
-            pid = int(LISTEN_PID_FILE.read_text().strip())
-            os.kill(pid, signal.SIGUSR1)
-            return
-        except Exception:
-            pass
+            fcntl.flock(pid_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as err:
+            raise SystemExit("Victor listener is already running.") from err
+        previous_term = signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        previous = signal.signal(signal.SIGUSR1, lambda *_: requested.set())
+        try:
+            pid_file.truncate(0)
+            pid_file.write(str(os.getpid()))
+            pid_file.flush()
+            yield requested
+        finally:
+            LISTEN_PID_FILE.unlink(missing_ok=True)
+            signal.signal(signal.SIGUSR1, previous)
+            signal.signal(signal.SIGTERM, previous_term)
+
+
+def cmd_ask() -> None:
+    """Only signal a live listener holding the PID lock."""
+    try:
+        with LISTEN_PID_FILE.open() as pid_file:
+            pid = int(pid_file.read())
+            try:
+                fcntl.flock(pid_file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if pid > 1:
+                    os.kill(pid, signal.SIGUSR1)
+                    return
+    except (OSError, ValueError):
+        pass
     speak("My listening module is offline, sir.")
 
 
@@ -220,60 +259,91 @@ def cmd_watch() -> None:
         time.sleep(1)
 
 
+def transcribe(audio: bytes) -> str:
+    """Keep Whisper's native allocations out of the idle listener."""
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "victor.engines.stt"],
+            input=audio,
+            stdout=subprocess.PIPE,
+            timeout=30,
+            check=True,
+        )
+    except (subprocess.SubprocessError, OSError) as err:
+        print(f"Transcription failed: {err}", file=sys.stderr)
+        return ""
+    return result.stdout.decode().strip()
+
+
 def cmd_listen() -> None:
     """Start continuous wake-word and audio recognition loop."""
     import numpy as np
-    cfg = get_config()
-    router, tts = setup_runtime()
+    from openwakeword.vad import VAD
 
-    wake_engine = OpenWakeWordEngine()
-    wake_engine.initialize(cfg.get("engines.openwakeword", {}))
-
-    stt_engine = FasterWhisperEngine()
-    stt_engine.initialize(cfg.get("engines.faster_whisper", {}))
+    from victor.engines.stt.faster_whisper import FasterWhisperEngine
 
     ensure_state_dir()
-    LISTEN_PID_FILE.write_text(str(os.getpid()))
+    with listener_signal() as requested:
+        cfg = get_config()
+        router, tts = setup_runtime()
 
-    # Run parec audio stream
-    parec = subprocess.Popen(
-        ["parec", "--raw", "--rate=16000", "--channels=1", "--format=s16le"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-    )
+        stt_engine: Optional[FasterWhisperEngine] = None
+        if cfg.get("engines.faster_whisper.keep_model_loaded", False):
+            stt_engine = FasterWhisperEngine()
+            if not stt_engine.initialize(cfg.get("engines.faster_whisper", {})):
+                raise SystemExit("Speech model unavailable. Run install.sh first.")
 
-    CHUNK_SIZE = 1280  # 80ms at 16kHz
-    try:
+        wake_engine = OpenWakeWordEngine()
+        if not wake_engine.initialize(cfg.get("engines.openwakeword", {})):
+            raise SystemExit("Wake model unavailable. Run install.sh first.")
+        vad = VAD()
+        threshold = cfg.get("engines.openwakeword.threshold", 0.5)
+        island = cfg.island_component
+        followup = 0.0
+
+        def voiced(chunk: bytes) -> bool:
+            return bool(vad.predict(np.frombuffer(chunk, dtype=np.int16), frame_size=640) > 0.5)
+
         while True:
-            raw_chunk = parec.stdout.read(CHUNK_SIZE * 2) if parec.stdout else b""
-            if not raw_chunk:
-                time.sleep(0.01)
-                continue
+            ignore_listen_off = requested.is_set()
+            mic_kwargs = {"ignore_listen_off": True} if ignore_listen_off else {}
+            with closing(microphone(**mic_kwargs)) as chunks:
+                if not followup:
+                    for chunk in chunks:
+                        if (
+                            requested.is_set()
+                            or wake_engine.predict(np.frombuffer(chunk, dtype=np.int16)) >= threshold
+                        ):
+                            break
+                    else:
+                        requested.clear()
+                        wake_engine.reset()
+                        time.sleep(1)
+                        continue
+                requested.clear()
+                notify_island(island, "hear")
+                vad.reset_states()
+                audio = record_utterance(chunks, voiced, wait=followup or 4)
+                followup = 0.0
 
-            if LISTEN_OFF_FLAG.exists():
-                time.sleep(0.5)
-                continue
-
-            chunk_arr = np.frombuffer(raw_chunk, dtype=np.int16)
-            score = wake_engine.predict(chunk_arr)
-            if score >= cfg.get("engines.openwakeword.threshold", 0.5):
-                island_name = cfg.get("plugins.hyprland.dynamic_island_component", "jarvis-island")
-                notify_island(island_name, "hear")
-
-                # Collect speech segment (2.5 seconds)
-                audio_frames = [raw_chunk]
-                for _ in range(30):
-                    audio_frames.append(parec.stdout.read(CHUNK_SIZE * 2) if parec.stdout else b"")
-
-                full_pcm = np.frombuffer(b"".join(audio_frames), dtype=np.int16).astype(np.float32) / 32768.0
-                notify_island(island_name, "think")
-                transcription = stt_engine.transcribe(full_pcm)
-
+            # Discard the capture pipe before transcription and playback.
+            wake_engine.reset()
+            if audio:
+                notify_island(island, "think")
+                if stt_engine is not None:
+                    pcm = np.frombuffer(audio, dtype=np.int16).astype(np.float32) / 32768
+                    transcription = stt_engine.transcribe(pcm)
+                else:
+                    transcription = transcribe(audio)
                 if transcription:
                     response = router.route(transcription)
-                    speak(response, tts)
-                else:
-                    notify_island(island_name, "idle")
-    finally:
-        parec.kill()
-        LISTEN_PID_FILE.unlink(missing_ok=True)
+                    confirmed_action = router.confirmed_action
+                    router.confirmed_action = None
+                    if speak(response, tts):
+                        time.sleep(0.25)
+                        followup = cfg.get("conversation.followup_seconds", 6)
+                        if confirmed_action is not None:
+                            threading.Timer(2.0, confirmed_action).start()
+            if not followup:
+                router.pending_confirmation = None
+            notify_island(island, "idle")

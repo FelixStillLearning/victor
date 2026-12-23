@@ -1,6 +1,6 @@
 """Unit tests for plugin lifecycle and bundled plugins."""
 
-from victor.plugins.clipboard import ClipboardPlugin
+from tests.conftest import FakeSystem
 from victor.plugins.history import HistoryPlugin
 from victor.plugins.hyprland import HyprlandPlugin
 from victor.plugins.media import MediaPlugin
@@ -35,11 +35,12 @@ def test_hyprland_plugin_workspace() -> None:
 def test_media_plugin_playback() -> None:
     p = MediaPlugin()
     p.setup({})
-    res = p.handle("pause lagu", {})
-    assert res == "Paused, sir."
-
-    res_next = p.handle("next track", {})
-    assert res_next == "Next track, sir."
+    assert p.handle("pause lagu", {}) == "Paused, sir."
+    assert p.handle("putar lagu", {}) == "Playing, sir."
+    assert p.handle("next track", {}) == "Next track, sir."
+    assert p.handle("lagu berikutnya", {}) == "Next track, sir."
+    assert p.handle("lagu sebelumnya", {}) == "Previous track, sir."
+    assert p.handle("play Bohemian Rhapsody", {}) == "Searching Spotify for bohemian rhapsody, sir."
 
 
 def test_notes_plugin() -> None:
@@ -53,6 +54,7 @@ def test_tasks_plugin_unconfigured() -> None:
     p = TasksPlugin()
     p.setup({})
     res = p.handle("tambah tugas selesaikan laporan besok", {})
+    assert res is not None
     assert "Todoist token is not configured" in res
 
 
@@ -61,6 +63,7 @@ def test_phone_plugin() -> None:
     p.setup({})
     # If no phone connected, reports unreachable
     res = p.handle("cari hp saya", {})
+    assert res is not None
     assert "cannot reach your phone" in res or "Ringing your phone" in res
 
 
@@ -80,3 +83,75 @@ def test_history_plugin() -> None:
     # Recall inquiry
     recall = p.handle("tadi aku tanya apa?", {})
     assert recall is not None
+
+
+def test_notes_creates_daily_and_reports_write_failure() -> None:
+    from datetime import date
+    from pathlib import Path
+    from unittest.mock import patch
+
+    notes = NotesPlugin()
+    notes.setup({})
+    assert notes.handle("note call Alex", {}) == "Noted, sir."
+    path = Path.home() / "Documents/Obsidian/Daily" / f"{date.today()}.md"
+    assert "call alex" in path.read_text()
+    with patch.object(Path, "open", side_effect=PermissionError):
+        assert "could not" in str(notes.handle("catat besok", {}))
+
+
+def test_desktop_actions_without_legacy_shell(system: FakeSystem) -> None:
+    desktop = HyprlandPlugin()
+    desktop.setup({})
+    desktop.handle("buka discord", {})
+    desktop.handle("open spotify", {})
+    desktop.handle("new wallpaper", {})
+    desktop._lock_workstation()
+    media = MediaPlugin()
+    media.setup({})
+    media.handle("jeda", {})
+    media._open_spotify_uri("spotify:track:123")
+    assert system.calls == [
+        ["discord"],
+        ["spotify"],
+        ["qs", "-c", "ii", "ipc", "call", "wallpaperSelector", "random"],
+        ["loginctl", "lock-session"],
+        ["playerctl", "pause"],
+        ["xdg-open", "spotify:track:123"],
+    ]
+
+
+def test_non_destructive_text_does_not_trigger_desktop_actions(system: FakeSystem) -> None:
+    reg = PluginRegistry()
+    for plugin_type in (HyprlandPlugin, MediaPlugin, NotesPlugin, TasksPlugin):
+        reg.register(plugin_type(), {})
+
+    for text in (
+        "catat beli kunci rumah",
+        "explain mutex lock",
+        "catat latar belakang skripsi bab satu",
+        "tambah tugas cek screenshot error",
+        "catat buka github besok",
+        "tambah tugas baca buku next week",
+        "how do I stop nginx",
+        "workspace a",
+        "catat pindah ke workspace 3",
+        "catat naikin berat badan",
+    ):
+        reg.dispatch(text)
+
+    assert system.calls == []
+
+
+def test_history_logs_dispatched_commands_without_logging_recall() -> None:
+    reg = PluginRegistry()
+    reg.register(NotesPlugin(), {})
+    history = HistoryPlugin()
+    reg.register(history, {})
+    history.db_path.unlink(missing_ok=True)
+    history._init_database()
+
+    assert reg.dispatch("catat beli kopi") == "Noted, sir."
+    first = reg.dispatch("tadi aku tanya apa?")
+    second = reg.dispatch("tadi aku tanya apa?")
+    assert first == "Earlier you requested: 'catat beli kopi', sir."
+    assert second == "Earlier you requested: 'catat beli kopi', sir."

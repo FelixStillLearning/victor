@@ -21,37 +21,64 @@ V.I.C.T.O.R. is an extensible, privacy-focused voice assistant engineered native
 * **Operating System**: Linux (Arch Linux, Fedora, Ubuntu 24.04+)
 * **Compositor**: Wayland (Hyprland recommended) or X11
 * **Audio Server**: PipeWire with `wireplumber` and `pactl` compatibility
-* **Python Runtime**: Python 3.11 or newer
-* **Optional System Dependencies**:
-  * `piper-tts` or precompiled Piper ONNX runtime
-  * `faster-whisper` with CTranslate2 runtime
-  * `openwakeword` for local acoustic wake detection
-  * `at-spi2-core` for accessibility context extraction
-  * `kdeconnect` for mobile phone integration
+* **Python Runtime**: Python 3.11–3.14
+* **System Tools**: `uv`, `curl`, `sha256sum`, `ffmpeg`, `parec`, `pactl` and `pw-play`
+* **Optional Integrations**: `hyprctl`, `hyprshot`, `loginctl`, `playerctl`, `at-spi2-core` and `kdeconnect`
 
 ---
 
 ## Quick Start
 
-### Installation via Installer Script
+On Linux, install `uv`, Python 3.11–3.14, `curl`, `sha256sum`, `ffmpeg`, `parec`, `pactl` and `pw-play`.
+Use a PipeWire session with PulseAudio compatibility. Hyprland actions use `hyprctl`,
+`hyprshot` and `loginctl`. Media controls use `playerctl`. Random wallpaper selection
+uses the `ii` Quickshell configuration. Dynamic Island IPC is off by default.
+
+Clone the repository and run the installer from the checkout you intend to keep. The
+launcher in `~/.local/bin` points back to that checkout.
 
 ```bash
 git clone https://github.com/FelixStillLearning/victor.git
 cd victor
 ./install.sh
+~/.local/bin/victor say "All systems are operational, sir."
+~/.local/bin/victor listen
 ```
 
-### Manual Development Installation
+The installer creates a project-local `.venv` and downloads about 580 MiB of verified
+models on first use. It installs Whisper small, the jarvis-high Piper voice, Hey Jarvis
+and Silero VAD. It preserves an existing `~/.config/victor/config.toml`. Rerun the
+installer after recreating the virtual environment to restore the wake and VAD models.
+
+### Microphone check
+
+1. Say “Hey Jarvis”, pause briefly, then ask “Sekarang jam berapa?” Expect an English reply.
+2. Within six seconds of the reply, say “What time is it?” without the wake word.
+   Wait another six seconds in silence and verify that the wake word is needed again.
+3. Run `victor ask` in a second terminal. Try a sentence longer than three seconds with
+   a short pause. Verify that Victor does not respond to its own voice.
+4. Start a call or another recorder. Victor should release the mic within about one second
+   and resume after the other recorder stops.
+
+Input language defaults to automatic detection. Set `language` under
+`[engines.faster_whisper]` to `"id"` or `"en"` to override it. Notes go to
+`~/Documents/Obsidian/Daily/YYYY-MM-DD.md` by default. Plugin changes persist in TOML and take effect
+when the listener restarts. The configured language model receives unmatched commands
+and recent conversation context. Speech recognition and synthesis run locally.
+
+### Optional user service
+
+`./scripts/install-user-service.sh` runs the installer and registers the unit without
+starting or enabling it. Stop any foreground listener before starting the service manually.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev,vision]"
-
-# Initialize user configuration
-mkdir -p ~/.config/victor
-cp config/config.example.toml ~/.config/victor/config.toml
+systemctl --user start victor.service
+systemctl --user status victor.service
+systemctl --user stop victor.service
 ```
+
+For development, run `uv sync --frozen`, `uv run pre-commit install` and `./check`.
+Tests use isolated data paths and simulated desktop commands.
 
 ---
 

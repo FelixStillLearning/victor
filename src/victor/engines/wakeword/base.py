@@ -3,11 +3,6 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict
 
-try:
-    import numpy as np  # type: ignore
-except ImportError:
-    np = None  # type: ignore
-
 
 class WakeWordEngine(ABC):
     """Abstract interface for local acoustic wake word models."""

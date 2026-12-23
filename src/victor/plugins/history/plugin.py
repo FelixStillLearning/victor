@@ -3,7 +3,6 @@
 import re
 import sqlite3
 import time
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from victor.core.ipc import ensure_state_dir
@@ -33,7 +32,11 @@ class HistoryPlugin(VictorPlugin):
             if not recent:
                 return "I have no record of prior commands in this session, sir."
             formatted = "; ".join(f"'{entry[1]}'" for entry in recent if entry[1] != intent)
-            return f"Earlier you requested: {formatted}, sir." if formatted else "I recorded only your current inquiry, sir."
+            return (
+                f"Earlier you requested: {formatted}, sir."
+                if formatted
+                else "I recorded only your current inquiry, sir."
+            )
 
         # If not a recall query, log this intent as an executed command
         self._log_command(intent, context.get("response", ""))

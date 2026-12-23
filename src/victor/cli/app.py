@@ -6,6 +6,7 @@ from typing import List, Optional
 
 from victor import __version__
 from victor.cli.commands import (
+    BUNDLED,
     cmd_ask,
     cmd_brief,
     cmd_done,
@@ -14,10 +15,8 @@ from victor.cli.commands import (
     cmd_say,
     cmd_toggle,
     cmd_watch,
-    setup_runtime,
 )
 from victor.core.config import get_config
-from victor.plugins.registry import get_registry
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -111,32 +110,37 @@ def main(args: Optional[List[str]] = None) -> int:
         return 0
 
     if parsed.command == "plugin":
-        setup_runtime()
-        reg = get_registry()
+        cfg = get_config()
+        names = [p.name for p in BUNDLED]
+        enabled = list(cfg.get("plugins.enabled", names))
         action = parsed.plugin_action or "list"
-
         if action == "list":
-            plugins = reg.list_plugins()
             print(f"{'NAME':<15} {'ENABLED':<10} {'DESCRIPTION'}")
             print("-" * 60)
-            for p in plugins:
-                en = "yes" if p["enabled"] else "no"
-                print(f"{p['name']:<15} {en:<10} {p['description']}")
+            for p in BUNDLED:
+                en = "yes" if p.name in enabled else "no"
+                print(f"{p.name:<15} {en:<10} {p.description}")
             return 0
 
+        if parsed.name not in names:
+            print(f"Unknown plugin '{parsed.name}'.", file=sys.stderr)
+            return 1
+        enabled = [name for name in enabled if name != parsed.name]
         if action == "enable":
-            print(f"Plugin '{parsed.name}' enabled in active session.")
-            return 0
-
-        if action == "disable":
-            reg.unregister(parsed.name)
-            print(f"Plugin '{parsed.name}' disabled.")
-            return 0
+            enabled.append(parsed.name)
+        try:
+            cfg.save_plugins(enabled)
+        except (OSError, ValueError) as err:
+            print(f"Cannot save plugin settings: {err}", file=sys.stderr)
+            return 1
+        print(f"Plugin '{parsed.name}' {action}d. Restart the listener to apply.")
+        return 0
 
     if parsed.command == "config":
         action = parsed.config_action or "show"
         if action == "show":
             import json
+
             cfg = get_config()
             print(json.dumps(cfg.as_dict(), indent=2))
             return 0

@@ -32,6 +32,6 @@ class VictorPlugin(ABC):
         """
         pass
 
-    def teardown(self) -> None:
+    def teardown(self) -> None:  # noqa: B027 (optional hook)
         """Release system resources, sockets, or background threads."""
         pass

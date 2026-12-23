@@ -16,6 +16,17 @@ V.I.C.T.O.R. is an extensible, privacy-focused voice assistant engineered native
 
 ---
 
+## System Requirements
+
+* **Operating System**: Linux (Arch Linux, Fedora, Ubuntu 24.04+)
+* **Compositor**: Wayland (Hyprland recommended) or X11
+* **Audio Server**: PipeWire with `wireplumber` and `pactl` compatibility
+* **Python Runtime**: Python 3.11–3.14
+* **System Tools**: `uv`, `curl`, `sha256sum`, `ffmpeg`, `parec`, `pactl` and `pw-play`
+* **Optional Integrations**: `hyprctl`, `hyprshot`, `loginctl`, `playerctl`, `at-spi2-core` and `kdeconnect`
+
+---
+
 ## Quick Start
 
 On Linux, install `uv`, Python 3.11–3.14, `curl`, `sha256sum`, `ffmpeg`, `parec`, `pactl` and `pw-play`.
@@ -23,10 +34,12 @@ Use a PipeWire session with PulseAudio compatibility. Hyprland actions use `hypr
 `hyprshot` and `loginctl`. Media controls use `playerctl`. Random wallpaper selection
 uses the `ii` Quickshell configuration. Dynamic Island IPC is off by default.
 
-Run these commands from the checkout you intend to keep. The launcher in
-`~/.local/bin` points back to that checkout.
+Clone the repository and run the installer from the checkout you intend to keep. The
+launcher in `~/.local/bin` points back to that checkout.
 
 ```bash
+git clone https://github.com/FelixStillLearning/victor.git
+cd victor
 ./install.sh
 ~/.local/bin/victor say "All systems are operational, sir."
 ~/.local/bin/victor listen

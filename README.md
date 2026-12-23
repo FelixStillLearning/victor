@@ -36,7 +36,7 @@ V.I.C.T.O.R. is an extensible, privacy-focused voice assistant engineered native
 ### Installation via Installer Script
 
 ```bash
-git clone https://github.com/felixdev/victor.git
+git clone https://github.com/FelixStillLearning/victor.git
 cd victor
 ./install.sh
 ```

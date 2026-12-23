@@ -51,7 +51,11 @@ def microphone(ignore_listen_off: bool = False) -> Generator[bytes, None, None]:
         next_check = time.monotonic() + 1
         while True:
             chunk = rec.stdout.read(CHUNK * 2)
-            if len(chunk) != CHUNK * 2 or is_speaking() or LISTEN_OFF_FLAG.exists():
+            if (
+                len(chunk) != CHUNK * 2
+                or is_speaking()
+                or (not ignore_listen_off and LISTEN_OFF_FLAG.exists())
+            ):
                 return
             if time.monotonic() >= next_check:
                 if mic_busy(rec.pid):

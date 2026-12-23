@@ -26,6 +26,16 @@ fi
 if [ -f "$SYSTEMD_DIR/victor.service" ]; then
     echo "Removing ${SYSTEMD_DIR}/victor.service..."
     rm -f "$SYSTEMD_DIR/victor.service"
+    systemctl --user daemon-reload 2>/dev/null || true
+fi
+
+echo ""
+read -p "Do you wish to remove downloaded models at ${MODEL_DIR} and ${PIPER_DIR}? [y/N] " -r REPLY
+if [[ "$REPLY" =~ ^[Yy]$ ]]; then
+    rm -rf "$MODEL_DIR" "$PIPER_DIR"
+    echo "Removed downloaded models."
+else
+    echo "Kept downloaded models."
 fi
 
 echo ""

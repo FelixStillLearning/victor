@@ -25,7 +25,6 @@ for _var, _name in {
 }.items():
     (_sandbox / _name).mkdir()
     os.environ[_var] = str(_sandbox / _name)
-os.chdir(_sandbox)
 
 from victor.engines.llm.base import LLMEngine  # noqa: E402
 from victor.plugins.base import VictorPlugin  # noqa: E402
@@ -61,6 +60,7 @@ def system(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeSystem]:
     def no_network(*args: Any, **kwargs: Any) -> None:
         raise OSError("network is disabled in tests")
 
+    monkeypatch.chdir(_sandbox)
     monkeypatch.setattr(subprocess, "run", fake.run)
     monkeypatch.setattr(subprocess, "Popen", fake.popen)
     monkeypatch.setattr(urllib.request, "urlopen", no_network)

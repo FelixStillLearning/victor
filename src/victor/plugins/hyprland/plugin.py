@@ -55,8 +55,9 @@ class HyprlandPlugin(VictorPlugin):
 
         # Workspace switching: "pindah ke workspace 3", "workspace two"
         words_pattern = "|".join(sorted(map(re.escape, NUMBER_WORDS), key=len, reverse=True))
-        m = re.search(
-            rf"\b(?:workspace|work space|ruang kerja|desktop)\s+(?:nomor\s+|number\s+)?(\d+|{words_pattern})\b",
+        m = re.fullmatch(
+            rf"(?:please\s+|tolong\s+)?(?:(?:switch|go|move)\s+to\s+|pindah(?:\s+ke)?\s+|ke\s+)?"
+            rf"(?:workspace|work space|ruang kerja|desktop)\s+(?:nomor\s+|number\s+)?(\d+|{words_pattern})",
             t,
         )
         if m:

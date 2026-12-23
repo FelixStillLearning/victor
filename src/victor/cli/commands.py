@@ -217,7 +217,10 @@ def cmd_toggle() -> None:
 def listener_signal() -> Iterator[threading.Event]:
     requested = threading.Event()
     with LISTEN_PID_FILE.open("a+") as pid_file:
-        fcntl.flock(pid_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(pid_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as err:
+            raise SystemExit("Victor listener is already running.") from err
         previous_term = signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         previous = signal.signal(signal.SIGUSR1, lambda *_: requested.set())
         try:
@@ -277,22 +280,30 @@ def cmd_listen() -> None:
     import numpy as np
     from openwakeword.vad import VAD
 
-    cfg = get_config()
-    router, tts = setup_runtime()
-
-    wake_engine = OpenWakeWordEngine()
-    if not wake_engine.initialize(cfg.get("engines.openwakeword", {})):
-        raise SystemExit("Wake model unavailable. Run install.sh first.")
-    vad = VAD()
-    threshold = cfg.get("engines.openwakeword.threshold", 0.5)
-    island = cfg.island_component
-    followup = 0.0
-
-    def voiced(chunk: bytes) -> bool:
-        return bool(vad.predict(np.frombuffer(chunk, dtype=np.int16), frame_size=640) > 0.5)
+    from victor.engines.stt.faster_whisper import FasterWhisperEngine
 
     ensure_state_dir()
     with listener_signal() as requested:
+        cfg = get_config()
+        router, tts = setup_runtime()
+
+        stt_engine: Optional[FasterWhisperEngine] = None
+        if cfg.get("engines.faster_whisper.keep_model_loaded", False):
+            stt_engine = FasterWhisperEngine()
+            if not stt_engine.initialize(cfg.get("engines.faster_whisper", {})):
+                raise SystemExit("Speech model unavailable. Run install.sh first.")
+
+        wake_engine = OpenWakeWordEngine()
+        if not wake_engine.initialize(cfg.get("engines.openwakeword", {})):
+            raise SystemExit("Wake model unavailable. Run install.sh first.")
+        vad = VAD()
+        threshold = cfg.get("engines.openwakeword.threshold", 0.5)
+        island = cfg.island_component
+        followup = 0.0
+
+        def voiced(chunk: bytes) -> bool:
+            return bool(vad.predict(np.frombuffer(chunk, dtype=np.int16), frame_size=640) > 0.5)
+
         while True:
             ignore_listen_off = requested.is_set()
             mic_kwargs = {"ignore_listen_off": True} if ignore_listen_off else {}
@@ -319,15 +330,20 @@ def cmd_listen() -> None:
             wake_engine.reset()
             if audio:
                 notify_island(island, "think")
-                transcription = transcribe(audio)
+                if stt_engine is not None:
+                    pcm = np.frombuffer(audio, dtype=np.int16).astype(np.float32) / 32768
+                    transcription = stt_engine.transcribe(pcm)
+                else:
+                    transcription = transcribe(audio)
                 if transcription:
                     response = router.route(transcription)
+                    confirmed_action = router.confirmed_action
+                    router.confirmed_action = None
                     if speak(response, tts):
                         time.sleep(0.25)
                         followup = cfg.get("conversation.followup_seconds", 6)
-                        if router.confirmed_action is not None:
-                            threading.Timer(2.0, router.confirmed_action).start()
-                            router.confirmed_action = None
+                        if confirmed_action is not None:
+                            threading.Timer(2.0, confirmed_action).start()
             if not followup:
                 router.pending_confirmation = None
             notify_island(island, "idle")

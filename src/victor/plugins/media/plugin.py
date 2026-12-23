@@ -37,7 +37,7 @@ class MediaPlugin(VictorPlugin):
         if (
             m
             and not re.fullmatch(
-                r"(lagu|lagunya|musik|music|spotify|lagi|again|the music|lanjut)( lagi)?", m.group(2)
+                r"(lagu|lagunya|musik|music|spotify|lagi|again|the music|lanjut)( lagi)?", m.group(1)
             )
             and not re.search(r"\b(next|previous|berikutnya|sebelumnya|selanjutnya)\b", t)
         ):
@@ -50,11 +50,14 @@ class MediaPlugin(VictorPlugin):
 
         # Navigation controls
         if re.fullmatch(
-            r"(?:please\s+|tolong\s+)?(?:next(?: track)?|skip|berikutnya|selanjutnya|ganti lagu)", t
+            r"(?:please\s+|tolong\s+)?(?:next(?: track)?|skip|(?:(?:lagu|track)\s+)?(?:berikutnya|selanjutnya)|ganti lagu)",
+            t,
         ):
             self._mpris_action("next")
             return "Next track, sir."
-        if re.fullmatch(r"(?:please\s+|tolong\s+)?(?:previous(?: track)?|sebelumnya)", t):
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:previous(?: track)?|(?:(?:lagu|track)\s+)?sebelumnya)", t
+        ):
             self._mpris_action("previous")
             return "Previous track, sir."
         if re.fullmatch(
@@ -72,12 +75,18 @@ class MediaPlugin(VictorPlugin):
             return "Playing, sir."
 
         # Volume controls
-        if re.search(r"\b(volume up|louder|keraskan|kerasin|naikkan|naikin)\b", t):
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:(?:turn\s+)?volume up|louder|(?:keraskan|kerasin|naikkan|naikin)(?:\s+(?:volume|suara|volumenya|suaranya))?)",
+            t,
+        ):
             subprocess.run(
                 ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "10%+"], capture_output=True
             )
             return "Volume up, sir."
-        if re.search(r"\b(volume down|quieter|kecilkan|kecilin|pelankan|turunkan|turunin)\b", t):
+        if re.fullmatch(
+            r"(?:please\s+|tolong\s+)?(?:(?:turn\s+)?volume down|quieter|(?:kecilkan|kecilin|pelankan|turunkan|turunin)(?:\s+(?:volume|suara|volumenya|suaranya))?)",
+            t,
+        ):
             subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"], capture_output=True)
             return "Volume down, sir."
 
